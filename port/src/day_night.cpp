@@ -1,16 +1,21 @@
+// Modified for nyc1999 (2026-12-14).
 #include "day_night.hpp"
 #include "Camera.hpp"
 #include "Draw.hpp"
 #include "TextureCache.hpp"
 #include "gbh_graphics.hpp"
 #include "gtx_0x106C.hpp"
+#include "registry.hpp"
 #include "rng.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
 #include "winmain.hpp"
+#include <stdio.h>
+#include <string.h>
 
 #if defined(GTA2_PORT_SDL)
 void port_SetAmbient(f32 r, f32 g, f32 b, f32 lights);
+unsigned port_RegistryGeneration();
 #endif
 
 namespace PortDayNight
@@ -44,11 +49,81 @@ f32 DayFraction(u32* pMinute = NULL)
     return static_cast<f32>(tick) / dayTicks;
 }
 
-// Dawn from 5 to 7, dusk from 18 to 20; exactly 1 by day and 0 by night.
+// Dawn from 5 to 7, dusk configurable via day_dusk_start / day_dusk_end (default 18 to 20).
+f32 sDuskStart = 18.0f;
+f32 sDuskEnd = 20.0f;
+f32 sNightTint[3] = {0.95f, 0.98f, 1.06f};
+unsigned sConfigGen;
+
+f32 ParseDuskHour(s32 raw, f32 fallback)
+{
+    if (raw >= 0 && raw <= 24)
+    {
+        return static_cast<f32>(raw);
+    }
+    if (raw > 24 && raw <= 240)
+    {
+        return static_cast<f32>(raw) / 10.0f;
+    }
+    if (raw > 240 && raw <= 2400)
+    {
+        const s32 hh = raw / 100;
+        const s32 mm = raw % 100;
+        if (mm < 60)
+        {
+            return static_cast<f32>(hh) + static_cast<f32>(mm) / 60.0f;
+        }
+    }
+    return fallback;
+}
+
+void RefreshConfig()
+{
+#if defined(GTA2_PORT_SDL)
+    const unsigned gen = port_RegistryGeneration() + 1;
+    if (sConfigGen == gen)
+    {
+        return;
+    }
+    sConfigGen = gen;
+#else
+    if (sConfigGen != 0)
+    {
+        return;
+    }
+    sConfigGen = 1;
+#endif
+    const f32 start = ParseDuskHour(gRegistry.Get_Screen_Setting("day_dusk_start", 18), 18.0f);
+    const f32 end = ParseDuskHour(gRegistry.Get_Screen_Setting("day_dusk_end", 20), 20.0f);
+    if (end > start && start >= 7.0f && end <= 24.0f)
+    {
+        sDuskStart = start;
+        sDuskEnd = end;
+    }
+    else
+    {
+        sDuskStart = 18.0f;
+        sDuskEnd = 20.0f;
+    }
+    BYTE tintBuf[64];
+    strcpy(reinterpret_cast<char*>(tintBuf), "0.95,0.98,1.06");
+    gRegistry.Get_Screen_String("day_night_tint", tintBuf, sizeof(tintBuf));
+    f32 tr = 0.95f;
+    f32 tg = 0.98f;
+    f32 tb = 1.06f;
+    if (sscanf(reinterpret_cast<const char*>(tintBuf), "%f , %f , %f", &tr, &tg, &tb) == 3)
+    {
+        sNightTint[0] = tr < 0.5f ? 0.5f : (tr > 1.5f ? 1.5f : tr);
+        sNightTint[1] = tg < 0.5f ? 0.5f : (tg > 1.5f ? 1.5f : tg);
+        sNightTint[2] = tb < 0.5f ? 0.5f : (tb > 1.5f ? 1.5f : tb);
+    }
+}
+
 f32 Daylight()
 {
+    RefreshConfig();
     const f32 hour = 24.0f * DayFraction();
-    return SmoothStep(5.0f, 7.0f, hour) - SmoothStep(18.0f, 20.0f, hour);
+    return SmoothStep(5.0f, 7.0f, hour) - SmoothStep(sDuskStart, sDuskEnd, hour);
 }
 
 // The clock: the money's digits (user sprite 158, rows 9 to 0 under a blank one) at 3/4 of their size,
@@ -97,8 +172,9 @@ void SetAmbient(f32 ambient)
     sLights = night;
     const f32 warm = 4.0f * sDay * night;
     const f32 level = ambient * night + sDay;
-    port_SetAmbient(level * (1.0f + 0.10f * warm - 0.05f * night), level * (1.0f - 0.01f * warm - 0.02f * night),
-                    level * (1.0f - 0.12f * warm + 0.06f * night), night);
+    port_SetAmbient(level * (1.0f + 0.10f * warm + (sNightTint[0] - 1.0f) * night),
+                    level * (1.0f - 0.01f * warm + (sNightTint[1] - 1.0f) * night),
+                    level * (1.0f - 0.12f * warm + (sNightTint[2] - 1.0f) * night), night);
 #else
     pgbh_SetAmbient(ambient);
 #endif
