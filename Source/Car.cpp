@@ -6,6 +6,8 @@
 #include "../port/src/rumble.hpp"
 // Port: BLOOD EFFECTS, washed off with the damage (RepairDamage).
 #include "../port/src/blood_effects.hpp"
+// Modified for nyc1999 (2026-12-14): optional car light and siren overrides from data/car_lights.ini.
+#include "../port/src/lights.hpp"
 #endif
 #include "car_shop_event.hpp"
 #include "car_thread_trigger.hpp"
@@ -6572,7 +6574,15 @@ void Car::ReassignAllocatedCarType(s32 car_kind)
 MATCH_FUNC(0x443f30)
 void Car::AttachLight(s32 object_type, s32 argb, s32 x_offset, s32 y_offset)
 {
+#if defined(GTA2_PORT)
+    // Modified for nyc1999 (2026-12-14): optional siren overrides from data/car_lights.ini (port_car_lights_ini).
+    Fix16 radius = kFpOneAndHalf_6772AC;
+    u8 intensity = 200;
+    PortLights::OverrideSirenLight(this, object_type, argb, x_offset, y_offset, radius, intensity);
+    Object* pObj = gObject_5C->NewLightOfType(object_type, 0, 0, 0, argb, radius, intensity);
+#else
     Object* pObj = gObject_5C->NewLightOfType(object_type, 0, 0, 0, argb, kFpOneAndHalf_6772AC, 200);
+#endif
 #if defined(GTA2_PORT)
     if (!pObj)
     {

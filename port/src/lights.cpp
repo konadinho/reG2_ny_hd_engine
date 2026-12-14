@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 #include "lights.hpp"
 #include "Car.hpp"
 #include "CarInfoTable.hpp"
@@ -16,14 +17,19 @@
 #include "frame_loop.hpp"
 #include "gbh_graphics.hpp"
 #include "gtx_0x106C.hpp"
+#include "registry.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
 #include "3rdParty/GTA2Hax/d3ddll/d3ddll.hpp"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(GTA2_PORT_SDL)
 void port_LampLight(f32 dx, f32 dy, f32 width);
 void port_AddSmokeLight(SLight* pLight);
+unsigned port_RegistryGeneration();
 #endif
 
 namespace PortLights
@@ -150,6 +156,329 @@ void AddLight(f32 x, f32 y, f32 z, f32 radius, s32 intensity, u32 colour, f32 dx
 #endif
 }
 
+// Per-model overrides from data/car_lights.ini, gated by hidden key port_car_lights_ini.
+struct SirenSlotOverride
+{
+    bool hasCol;
+    u32 col;
+    bool hasX;
+    s32 x;
+    bool hasY;
+    s32 y;
+    bool hasRad;
+    f32 rad;
+    bool hasInt;
+    s32 intensity;
+};
+
+struct CarLightOverride
+{
+    bool used;
+    bool hasHeadCol;
+    u32 headCol;
+    bool hasHeadRad;
+    f32 headRad;
+    bool hasHeadWidth;
+    f32 headWidth;
+    bool hasHeadInt;
+    s32 headInt;
+    bool hasBrakeCol;
+    u32 brakeCol;
+    bool hasBrakeRad;
+    f32 brakeRad;
+    bool hasBrakeInt;
+    s32 brakeInt;
+    bool hasSirenFromArt;
+    bool sirenFromArt;
+    SirenSlotOverride siren[4]; // 0: light_165, 1: 171, 2: 172, 3: 173
+};
+
+const s32 kMaxCarModels = 96;
+CarLightOverride sDefaultCarLights;
+CarLightOverride sModelCarLights[kMaxCarModels];
+unsigned sCarLightsReadGen;
+bool sCarLightsEnabled;
+bool sCarLightsIniLoaded;
+
+const char* const kCarModelNames[] = {
+    "ALFA", "ALLARD", "AMDB4", "APC", "BANK_VAN", "BMW", "BOXCAR", "BOXTRUCK", "BUG", "CAR9",
+    "BUICK", "BUS", "COPCAR", "DART", "EDSEL", "CAR15", "FIAT", "FIRETRUK", "GRAHAM", "GT24640",
+    "CAR20", "GTRUCK", "GUNJEEP", "HOTDOG", "HOTDOG_D1", "HOTDOG_D2", "HOTDOG_D3", "ICECREAM", "ISETLIMO", "ISETTA",
+    "JEEP", "JEFFREY", "LIMO", "LIMO2", "MEDICAR", "MERC", "MESSER", "MIURA", "MONSTER", "MORGAN",
+    "MORRIS", "PICKUP", "RTYPE", "CAR43", "SPIDER", "SPRITE", "STINGRAY", "STRATOS", "STRATOSB", "STRIPETB",
+    "STYPE", "STYPECAB", "SWATVAN", "T2000GT", "TANK", "TANKER", "TAXI", "TBIRD", "TOWTRUCK", "TRAIN",
+    "TRAINCAB", "TRAINFB", "TRANCEAM", "TRUKCAB1", "TRUKCAB2", "TRUKCONT", "TRUKTRNS", "TVVAN", "VAN", "VESPA",
+    "VTYPE", "WBTWIN", "WRECK0", "WRECK1", "WRECK2", "WRECK3", "WRECK4", "WRECK5", "WRECK6", "WRECK7",
+    "WRECK8", "WRECK9", "XK120", "ZCX5", "EDSELFBI", "HOTDOG_D4", "KRSNABUS",
+};
+
+char* TrimInPlace(char* pStr)
+{
+    while (*pStr && isspace(static_cast<unsigned char>(*pStr)))
+    {
+        pStr++;
+    }
+    size_t len = strlen(pStr);
+    while (len > 0 && isspace(static_cast<unsigned char>(pStr[len - 1])))
+    {
+        pStr[--len] = '\0';
+    }
+    return pStr;
+}
+
+bool EqualsNoCase(const char* a, const char* b)
+{
+    while (*a && *b)
+    {
+        if (tolower(static_cast<unsigned char>(*a)) != tolower(static_cast<unsigned char>(*b)))
+        {
+            return false;
+        }
+        a++;
+        b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+bool StartsWithNoCase(const char* s, const char* prefix, const char** pRest)
+{
+    const size_t n = strlen(prefix);
+    for (size_t i = 0; i < n; i++)
+    {
+        if (!s[i] || tolower(static_cast<unsigned char>(s[i])) != tolower(static_cast<unsigned char>(prefix[i])))
+        {
+            return false;
+        }
+    }
+    *pRest = s + n;
+    return true;
+}
+
+s32 ParseModelSection(const char* name)
+{
+    if (EqualsNoCase(name, "default"))
+    {
+        return -1;
+    }
+    if (isdigit(static_cast<unsigned char>(name[0])))
+    {
+        char* pEnd = NULL;
+        long idx = strtol(name, &pEnd, 10);
+        if (pEnd && *pEnd == '\0' && idx >= 0 && idx < kMaxCarModels)
+        {
+            return static_cast<s32>(idx);
+        }
+    }
+    for (s32 i = 0; i < static_cast<s32>(GTA2_COUNTOF(kCarModelNames)); i++)
+    {
+        if (EqualsNoCase(name, kCarModelNames[i]))
+        {
+            return i;
+        }
+    }
+    return -2;
+}
+
+bool ParseHexColour(const char* v, u32& outArgb)
+{
+    if (v[0] == '#')
+    {
+        v++;
+    }
+    else if (v[0] == '0' && (v[1] == 'x' || v[1] == 'X'))
+    {
+        v += 2;
+    }
+    const size_t len = strlen(v);
+    if (len == 0)
+    {
+        return false;
+    }
+    char* pEnd = NULL;
+    unsigned long raw = strtoul(v, &pEnd, 16);
+    if (!pEnd || *pEnd != '\0')
+    {
+        return false;
+    }
+    if (len <= 6)
+    {
+        raw |= 0xFF000000ul;
+    }
+    outArgb = static_cast<u32>(raw);
+    return true;
+}
+
+void ApplyCarLightsKey(CarLightOverride& dst, const char* key, const char* val)
+{
+    dst.used = true;
+    if (EqualsNoCase(key, "headlight_colour"))
+    {
+        dst.hasHeadCol = ParseHexColour(val, dst.headCol);
+    }
+    else if (EqualsNoCase(key, "headlight_radius"))
+    {
+        f32 r = static_cast<f32>(atof(val));
+        dst.headRad = r < 0.0f ? 0.0f : (r > 8.0f ? 8.0f : r);
+        dst.hasHeadRad = true;
+    }
+    else if (EqualsNoCase(key, "headlight_width"))
+    {
+        f32 w = static_cast<f32>(atof(val));
+        dst.headWidth = w < 0.0f ? 0.0f : w;
+        dst.hasHeadWidth = true;
+    }
+    else if (EqualsNoCase(key, "headlight_intensity"))
+    {
+        s32 v = atoi(val);
+        dst.headInt = v < 0 ? 0 : (v > 255 ? 255 : v);
+        dst.hasHeadInt = true;
+    }
+    else if (EqualsNoCase(key, "brake_colour"))
+    {
+        dst.hasBrakeCol = ParseHexColour(val, dst.brakeCol);
+    }
+    else if (EqualsNoCase(key, "brake_radius"))
+    {
+        f32 r = static_cast<f32>(atof(val));
+        dst.brakeRad = r < 0.0f ? 0.0f : (r > 8.0f ? 8.0f : r);
+        dst.hasBrakeRad = true;
+    }
+    else if (EqualsNoCase(key, "brake_intensity"))
+    {
+        s32 v = atoi(val);
+        dst.brakeInt = v < 0 ? 0 : (v > 255 ? 255 : v);
+        dst.hasBrakeInt = true;
+    }
+    else if (EqualsNoCase(key, "siren_from_art"))
+    {
+        dst.hasSirenFromArt = true;
+        dst.sirenFromArt = atoi(val) != 0;
+    }
+    else
+    {
+        static const char* const kPrefixes[8] = {"siren0_", "siren1_", "siren2_", "siren3_", "siren_165_", "siren_171_", "siren_172_", "siren_173_"};
+        const char* pSub = NULL;
+        for (s32 i = 0; i < 8; i++)
+        {
+            if (StartsWithNoCase(key, kPrefixes[i], &pSub))
+            {
+                SirenSlotOverride& s = dst.siren[i & 3];
+                if (EqualsNoCase(pSub, "colour"))
+                {
+                    s.hasCol = ParseHexColour(val, s.col);
+                }
+                else if (EqualsNoCase(pSub, "x"))
+                {
+                    s.x = atoi(val);
+                    s.hasX = true;
+                }
+                else if (EqualsNoCase(pSub, "y"))
+                {
+                    s.y = atoi(val);
+                    s.hasY = true;
+                }
+                else if (EqualsNoCase(pSub, "radius"))
+                {
+                    f32 r = static_cast<f32>(atof(val));
+                    s.rad = r < 0.0f ? 0.0f : (r > 8.0f ? 8.0f : r);
+                    s.hasRad = true;
+                }
+                else if (EqualsNoCase(pSub, "intensity"))
+                {
+                    s32 v = atoi(val);
+                    s.intensity = v < 0 ? 0 : (v > 255 ? 255 : v);
+                    s.hasInt = true;
+                }
+                break;
+            }
+        }
+    }
+}
+
+void LoadCarLightsIni()
+{
+    memset(&sDefaultCarLights, 0, sizeof(sDefaultCarLights));
+    memset(sModelCarLights, 0, sizeof(sModelCarLights));
+    FILE* f = fopen("data/car_lights.ini", "r");
+    if (!f)
+    {
+        return;
+    }
+    CarLightOverride* pCur = &sDefaultCarLights;
+    char buf[256];
+    while (fgets(buf, sizeof(buf), f))
+    {
+        for (char* p = buf; *p; p++)
+        {
+            if (*p == ';' || *p == '#')
+            {
+                *p = '\0';
+                break;
+            }
+        }
+        char* line = TrimInPlace(buf);
+        if (!*line)
+        {
+            continue;
+        }
+        const size_t len = strlen(line);
+        if (line[0] == '[' && line[len - 1] == ']')
+        {
+            line[len - 1] = '\0';
+            const s32 model = ParseModelSection(TrimInPlace(line + 1));
+            pCur = model == -1 ? &sDefaultCarLights : (model >= 0 && model < kMaxCarModels ? &sModelCarLights[model] : NULL);
+            continue;
+        }
+        char* eq = strchr(line, '=');
+        if (!eq || !pCur)
+        {
+            continue;
+        }
+        *eq = '\0';
+        ApplyCarLightsKey(*pCur, TrimInPlace(line), TrimInPlace(eq + 1));
+    }
+    fclose(f);
+}
+
+bool CarLightsIniEnabled()
+{
+#if defined(GTA2_PORT_SDL)
+    const unsigned gen = port_RegistryGeneration() + 1;
+    if (sCarLightsReadGen != gen)
+    {
+        sCarLightsEnabled = gRegistry.Get_Screen_Setting("port_car_lights_ini", 0) != 0;
+        sCarLightsReadGen = gen;
+        sCarLightsIniLoaded = false;
+    }
+    if (sCarLightsEnabled && !sCarLightsIniLoaded)
+    {
+        LoadCarLightsIni();
+        sCarLightsIniLoaded = true;
+    }
+    return sCarLightsEnabled;
+#else
+    if (!sCarLightsIniLoaded)
+    {
+        sCarLightsEnabled = gRegistry.Get_Screen_Setting("port_car_lights_ini", 0) != 0;
+        if (sCarLightsEnabled)
+        {
+            LoadCarLightsIni();
+        }
+        sCarLightsIniLoaded = true;
+    }
+    return sCarLightsEnabled;
+#endif
+}
+
+const CarLightOverride* ModelOverride(s32 model)
+{
+    if (model >= 0 && model < kMaxCarModels && sModelCarLights[model].used)
+    {
+        return &sModelCarLights[model];
+    }
+    return sDefaultCarLights.used ? &sDefaultCarLights : NULL;
+}
+
 void CarLights(Car* pCar)
 {
     Sprite* pSprite = pCar->mCarSprite;
@@ -164,6 +493,38 @@ void CarLights(Car* pCar)
     {
         return;
     }
+    u32 headCol = kHalogen;
+    f32 headRad = 1.2f;
+    f32 headWidth = 0.06f;
+    s32 headInt = 110;
+    u32 brakeCol = kRed;
+    f32 brakeRad = 0.45f;
+    s32 brakeInt = 105;
+    if (CarLightsIniEnabled())
+    {
+        const CarLightOverride* pMod = ModelOverride(pCar->mCarInfoIdx);
+        const CarLightOverride* pDef = sDefaultCarLights.used ? &sDefaultCarLights : NULL;
+        if (pDef)
+        {
+            if (pDef->hasHeadCol) headCol = pDef->headCol;
+            if (pDef->hasHeadRad) headRad = pDef->headRad;
+            if (pDef->hasHeadWidth) headWidth = pDef->headWidth;
+            if (pDef->hasHeadInt) headInt = pDef->headInt;
+            if (pDef->hasBrakeCol) brakeCol = pDef->brakeCol;
+            if (pDef->hasBrakeRad) brakeRad = pDef->brakeRad;
+            if (pDef->hasBrakeInt) brakeInt = pDef->brakeInt;
+        }
+        if (pMod && pMod != pDef)
+        {
+            if (pMod->hasHeadCol) headCol = pMod->headCol;
+            if (pMod->hasHeadRad) headRad = pMod->headRad;
+            if (pMod->hasHeadWidth) headWidth = pMod->headWidth;
+            if (pMod->hasHeadInt) headInt = pMod->headInt;
+            if (pMod->hasBrakeCol) brakeCol = pMod->brakeCol;
+            if (pMod->hasBrakeRad) brakeRad = pMod->brakeRad;
+            if (pMod->hasBrakeInt) brakeInt = pMod->brakeInt;
+        }
+    }
     // The sprite's rows run from the car's back to its front: forward is (0, 1) turned as RotateByAngle.
     const f32 fx = Ang16::sine(pSprite->mRotation).ToFloat();
     const f32 fy = Ang16::cosine(pSprite->mRotation).ToFloat();
@@ -177,12 +538,12 @@ void CarLights(Car* pCar)
         f32 y;
         if (bits.mask_bit(kHead[i]) && LampPosition(pSprite, kHeadlightDelta, i == 1, x, y))
         {
-            AddLight(x, y, z, 1.2f, 110, kHalogen, fx, fy, 0.06f);
+            AddLight(x, y, z, headRad, headInt, headCol, fx, fy, headWidth);
         }
         // A small red glow behind a brake light while the game shows it lit (Car::UpdateBrakeLights).
         if (bits.mask_bit(kBrake[i]) && LampPosition(pSprite, kBrakeLightDelta, i == 1, x, y))
         {
-            AddLight(x, y, z, 0.45f, 105, kRed, -fx, -fy, 0.06f);
+            AddLight(x, y, z, brakeRad, brakeInt, brakeCol, -fx, -fy, 0.06f);
         }
     }
 }
@@ -380,4 +741,85 @@ void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
         }
     }
 }
+
+#if defined(GTA2_PORT)
+void OverrideSirenLight(Car* pCar, s32 objectType, s32& argb, s32& xOffset, s32& yOffset, Fix16& radius, u8& intensity)
+{
+    if (!pCar || !CarLightsIniEnabled())
+    {
+        return;
+    }
+    s32 slot = -1;
+    u8 delta = 0;
+    u8 fallbackDelta = 0;
+    switch (objectType)
+    {
+        case objects::light_165:
+            slot = 0;
+            delta = CarDeltaBitsEnum::BottomRightRoofLight_16;
+            fallbackDelta = CarDeltaBitsEnum::BottomLeftRoofLight_15;
+            break;
+        case 171:
+            slot = 1;
+            delta = CarDeltaBitsEnum::BottomLeftRoofLight_15;
+            fallbackDelta = CarDeltaBitsEnum::BottomRightRoofLight_16;
+            break;
+        case 172:
+            slot = 2;
+            delta = CarDeltaBitsEnum::TopRightRoofLight_18;
+            fallbackDelta = CarDeltaBitsEnum::TopLeftRoofLight_17;
+            break;
+        case 173:
+            slot = 3;
+            delta = CarDeltaBitsEnum::TopLeftRoofLight_17;
+            fallbackDelta = CarDeltaBitsEnum::TopRightRoofLight_18;
+            break;
+        default:
+            return;
+    }
+
+    const CarLightOverride* pDef = sDefaultCarLights.used ? &sDefaultCarLights : NULL;
+    const CarLightOverride* pMod = ModelOverride(pCar->mCarInfoIdx);
+    bool fromArt = pDef && pDef->hasSirenFromArt ? pDef->sirenFromArt : false;
+    if (pMod && pMod->hasSirenFromArt)
+    {
+        fromArt = pMod->sirenFromArt;
+    }
+
+    if (fromArt && pCar->mCarSprite && gGtx_0x106C)
+    {
+        const u16 spriteIdx = gGtx_0x106C->GetSpriteTrueIndex(pCar->mCarSprite->mSpriteTypeEnum, pCar->mCarSprite->mTypeSpriteIdx);
+        const sprite_index* pIndex = gGtx_0x106C->get_sprite_index(spriteIdx);
+        sprite_delta* pDelta = gGtx_0x106C->get_delta(spriteIdx, delta);
+        bool mirrored = false;
+        if (!pDelta && fallbackDelta)
+        {
+            pDelta = gGtx_0x106C->get_delta(spriteIdx, fallbackDelta);
+            mirrored = true;
+        }
+        s8 px = 0;
+        s8 py = 0;
+        if (pDelta && pIndex && FindLampCentre(pDelta, pIndex, mirrored, px, py))
+        {
+            xOffset = px;
+            yOffset = py;
+        }
+    }
+
+    const CarLightOverride* chain[2] = {pDef, (pMod && pMod != pDef) ? pMod : NULL};
+    for (s32 c = 0; c < 2; c++)
+    {
+        if (!chain[c])
+        {
+            continue;
+        }
+        const SirenSlotOverride& s = chain[c]->siren[slot];
+        if (s.hasCol) argb = static_cast<s32>(s.col);
+        if (s.hasX) xOffset = s.x;
+        if (s.hasY) yOffset = s.y;
+        if (s.hasRad) radius = Fix16(static_cast<s32>(s.rad * 16384.0f + 0.5f), 0);
+        if (s.hasInt) intensity = static_cast<u8>(s.intensity);
+    }
+}
+#endif
 } // namespace PortLights
