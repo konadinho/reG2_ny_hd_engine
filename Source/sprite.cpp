@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 #include "sprite.hpp"
 #include "explosion_type.hpp"
 #include "car_despawn_status.hpp"
@@ -37,6 +38,31 @@
 #include "../port/src/day_night.hpp"
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
+#if defined(GTA2_PORT_SDL)
+void port_SetCarMaskInfo(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
+bool port_NeedsCarMaskOverlay(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
+void port_SetCarMaskOverlay(u16 mask_idx, const u8* pOverlay256, u16 w, u16 h);
+static void PortSyncCarMask(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask, sprite_index* pSpriteIndex)
+{
+    const u32 non_hd_bits = delta_mask & ~0x1Fu;
+    if (non_hd_bits && pSpriteIndex && pSpriteIndex->mWidth > 0 && pSpriteIndex->mHeight > 0 &&
+        port_NeedsCarMaskOverlay(mask_idx, sprite_idx, delta_mask, clear_mask))
+    {
+        static u8 sOverlayBuf[256 * 256];
+        const u16 w = pSpriteIndex->mWidth;
+        const u16 h = pSpriteIndex->mHeight;
+        const u16 maxRows = h < 256 ? h : 256;
+        memset(sOverlayBuf, 0, sizeof(sOverlayBuf));
+        DamageAreaFlags tmp;
+        tmp.m_var = non_hd_bits;
+        u32 sub = non_hd_bits;
+        u8 w8 = static_cast<u8>(w);
+        tmp.ApplyDamageDeltas(sprite_idx, sOverlayBuf, sub, w8);
+        port_SetCarMaskOverlay(mask_idx, sOverlayBuf, w, maxRows);
+    }
+    port_SetCarMaskInfo(mask_idx, sprite_idx, delta_mask, clear_mask);
+}
+#endif
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -1231,6 +1257,9 @@ void Sprite::Draw()
                                                       pSpriteIndex->mHeight,
                                                       Sprite::GetTruePalette());
             }
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+            PortSyncCarMask(damage_mask_idx, sprite_idx, pCar->mDamagedAreas.GetRaw(), false, pSpriteIndex);
+#endif
             pTexture = gTextureCache_15D8->GetCarDamageTexture(damage_mask_idx);
         }
         pCar->mDamagedAreas.m_var = car_flags;
@@ -1342,6 +1371,9 @@ void Sprite::Draw()
                                                       pSpriteIndex->mHeight,
                                                       Sprite::GetTruePalette());
             }
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+            PortSyncCarMask(damage_mask_idx, sprite_idx, pCar->mDamagedAreas.GetRaw(), true, pSpriteIndex);
+#endif
             pTexture = gTextureCache_15D8->GetCarDamageTexture(damage_mask_idx);
             SetTileVertUVs(u, v);
             pgbh_DrawQuad(128, pTexture, gSpriteVerts, 255);

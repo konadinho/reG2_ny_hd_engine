@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 #include "gtx_0x106C.hpp"
 #include "Frontend.hpp" // for the gFrontend*Font globals
 #include "Function.hpp"
@@ -994,6 +995,10 @@ void gtx_0x106C::SetDataPtrs()
     }
 }
 
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+void port_SetStyleName(const void* pSty, const char* pStyFileName);
+#endif
+
 MATCH_FUNC(0x5AB750)
 void gtx_0x106C::LoadSty(const char_type* pStyFileName)
 {
@@ -1018,6 +1023,9 @@ void gtx_0x106C::LoadSty(const char_type* pStyFileName)
     File::Global_Close();
 
     SetDataPtrs();
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+    port_SetStyleName(this, pStyFileName);
+#endif
 }
 
 MATCH_FUNC(0x5AB820)

@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 #include "TextureCache.hpp"
 #include "Function.hpp"
 #include "Globals.hpp"
@@ -200,6 +201,13 @@ inline void RemapTextureSet::AllocOfType(s32 sprite_type, s32 pal_type)
     Alloc(gGtx_0x106C->GetSpriteBaseOfType(sprite_type), gGtx_0x106C->GetPaletteBaseOfType(pal_type), sprite_type, pal_type);
 }
 
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+void port_BeginStyleLayout(const void* pCache, const void* pSty, const u8* pTiles, u16 spriteCount, STexture* const* pCarDamageTextures, u32 carDamageCount);
+void port_AddStyleSprite(const void* pCache, u16 spriteIdx, const u8* pData, u8 width, u8 height, u16 basePhysPal);
+void port_EndStyleLayout(const void* pCache);
+void port_ClearStyleLayout(const void* pCache);
+#endif
+
 #if defined(GTA2_PORT)
 // Port: registers palette pSrc at a hue from 180 to 300, each entry keeping its HSV saturation and value
 static void PortRegisterHuePalette(const u32* pSrc, s32 palId, s32 hue)
@@ -272,6 +280,23 @@ void TextureCache::LoadStyleTextures()
     }
     // Port: the letters the fonts lack, in the fonts' palettes.
     PortGlyphs::RegisterTextures(this);
+#endif
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+    const u16 spriteCount = static_cast<u16>(gGtx_0x106C->GetPaletteBaseOfType(palette_types_enum::sprites_2));
+    port_BeginStyleLayout(this,
+                          gGtx_0x106C,
+                          gGtx_0x106C->has_tiles() ? reinterpret_cast<const u8*>(gGtx_0x106C->GetTiles()) : NULL,
+                          spriteCount,
+                          mCarDamageTextures,
+                          GTA2_COUNTOF(mCarDamageTextures));
+    for (u16 i = 0; i < spriteCount; i++)
+    {
+        sprite_index* pIdx = gGtx_0x106C->get_sprite_index(i);
+        const u16 truePal = gGtx_0x106C->GetTruePalette(palette_types_enum::sprites_2, i);
+        const u16 physPal = gGtx_0x106C->get_phys_pal(truePal);
+        port_AddStyleSprite(this, i, pIdx->mpData, pIdx->mWidth, pIdx->mHeight, physPal);
+    }
+    port_EndStyleLayout(this);
 #endif
 }
 
@@ -399,6 +424,9 @@ TextureCache::TextureCache()
 MATCH_FUNC(0x5B9900)
 TextureCache::~TextureCache()
 {
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+    port_ClearStyleLayout(this);
+#endif
     if (mbFreeTileTextures)
     {
         for (s32 i = 0; i < GTA2_COUNTOF(mTileTextures); i++)
