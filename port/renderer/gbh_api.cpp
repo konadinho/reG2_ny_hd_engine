@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 // gbh_* render API on top of IRenderer. Logic ported from GTA2Hax d3ddll.cpp; portable C++.
 #include "gbh_api.hpp"
 #include "port_exports.hpp"
@@ -93,6 +94,9 @@ f32 gAmbient[3] = {255.0f, 255.0f, 255.0f};
 f32 gLightScale = 1.0f;
 // Ambient occlusion (port_SetOcclusion): 0 when off.
 f32 gAoStrength;
+// Downward ceiling for map lights (gl_lamp_hemisphere, set via port_SetLampHemisphere; bit 18 set by Map_0x370::UpdateLights).
+const u32 kMapLightBit = 0x40000;
+bool gLampHemisphere = false;
 // The game's tile and sprite vertices (port_SetGameVerts): pVerts[4..7] are world positions, LIGHTING or not.
 const void* gpGameVerts[2];
 // The last blocks port_SetOcclusion gave, sent again to a new renderer (gbh_InitDLL) at its first scene.
@@ -1145,7 +1149,7 @@ GBH_EXPORT s32 GTA2_CC gbh_AddLight(SLight* pLight)
     l.mRadiusSquared = l.mRadius * l.mRadius;
     l.mInvRadius = l.mRadius > 0.0f ? 1.0f / l.mRadius : 0.0f;
     l.mDx = l.mDy = l.mWidth = l.mBeam = 0.0f;
-    l.mCeiling = 1e6f;
+    l.mCeiling = (gLampHemisphere && (pLight->field_0 & kMapLightBit)) ? (l.mZ + 0.1f) : 1e6f;
     // The game submits the lights of 8 to 12 blocks around the walk; a sprite may stick out of it by a block or two.
     const f32 kMargin = 2.0f;
     const f32 dx = l.mX < gLightArea[0] ? gLightArea[0] - l.mX : (l.mX > gLightArea[2] ? l.mX - gLightArea[2] : 0.0f);
@@ -1173,6 +1177,12 @@ void port_LampLight(f32 dx, f32 dy, f32 width)
             l.mDx = dx, l.mDy = dy, l.mWidth = width, l.mBeam = 1.0f;
         }
     }
+}
+
+void port_SetLampHemisphere(bool enabled)
+{
+    gLampHemisphere = enabled;
+    gLightsDirty = true;
 }
 
 GBH_EXPORT void GTA2_CC gbh_SetAmbient(f32 ambient)

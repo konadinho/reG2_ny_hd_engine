@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 // This TU's copy of the Fix16_Point length zero (see Fix16_Point.hpp)
 #define FIX16_POINT_ZERO kFpZero_6F610C
 
@@ -766,6 +767,12 @@ void Map_0x370::UpdateLights()
 
         Light* pLight =
             gLight_1D4CC->Init_469010(xpos, ypos, zpos, pMapLight->mArgb, radius, pMapLight->mIntensity);
+#if defined(GTA2_PORT)
+        if (pLight)
+        {
+            pLight->mIntensityRadius.flag |= 0x40000;
+        }
+#endif
 
         if (pMapLight->mOnTime)
         {

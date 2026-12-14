@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 #include "settings.hpp"
 #include <stdlib.h>
 #include "frame_loop.hpp"
@@ -32,6 +33,7 @@ char_type IsWindowedModeAvailable();
 bool port_GameRunning();
 #if defined(GTA2_PORT_SDL)
 void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighting, int textureFilter, int msaa, bool softShadows);
+void port_SetLampHemisphere(bool enabled);
 int port_MaxMsaaSamples();
 unsigned port_RegistryGeneration();
 void port_ApplyVsync();
@@ -1721,6 +1723,7 @@ void ApplyRenderOptions()
 #if defined(GTA2_PORT_SDL)
     port_SetRenderOptions(Screen(kTrueColour) != 0, Clamp(Screen(kBloom), 0, kMaxBloom), Screen(kPerPixelLighting) != 0,
                           kTextureFilterValues[TextureFilterIndex()], kMsaaValues[MsaaIndex()], Screen(kShadows) != 0);
+    port_SetLampHemisphere(gRegistry.Get_Screen_Setting("gl_lamp_hemisphere", 0) != 0);
 #endif
 }
 
