@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 // Backend interface between the gbh_* layer (render DLL) and the OpenGL core (video DLL).
 // Both sides are built by the same compiler, so a plain virtual interface is safe across the DLLs.
 #pragma once
@@ -29,6 +30,7 @@ struct RenderOptions
     s32 mTextureFilter = 0;         // 0 bilinear, 1 trilinear, 2 anisotropic, 3 nearest (pixelated), 4 sharp bilinear
     s32 mMsaa = 0;                  // samples per pixel of the render target, 0 or 1 for none
     bool mSoftShadows = false;      // sprite shadows with soft edges, overlaps darkened once
+    bool mEmissive = false;         // emissive masks on texture unit 7 lit by night factor (P5)
     u32 mGeneration = 0;            // bumped on every change
     bool Mipmaps() const { return mTextureFilter == 1 || mTextureFilter == 2; }
 };
@@ -85,6 +87,7 @@ class IRenderer
     // Texture contents are given as RGBA8, top row first. The backend may defer GL work.
     virtual RTexture* CreateTexture() = 0;
     virtual void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps) = 0;
+    virtual void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps) = 0;
     virtual void FreeTexture(RTexture* pTex) = 0;
 
     virtual void BeginScene() = 0;

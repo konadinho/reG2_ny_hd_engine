@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 // Portable OpenGL 3.3 core renderer: logical size offscreen target, batched triangles,
 // a CPU 16-bit surface overlay for direct pixel writes, gamma, present and frame capture.
 // The offscreen target is stored top row first (y down) so edge ties follow D3D's top-left fill rule.
@@ -19,6 +20,10 @@ struct RTexture
     s32 mWidth;
     s32 mHeight;
     s32 mLevels; // mip levels uploaded, 1 for the base level only
+    GLuint mEmissiveId;
+    s32 mEmissiveW;
+    s32 mEmissiveH;
+    s32 mEmissiveLevels;
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::vector<u32> mCopy; // the last upload
     RMipmaps mMipmaps;
@@ -88,6 +93,7 @@ class GLRenderer : public IRenderer
     // IRenderer
     RTexture* CreateTexture();
     void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
+    void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
     void FreeTexture(RTexture* pTex);
     void BeginScene();
     void EndScene();
@@ -107,6 +113,7 @@ class GLRenderer : public IRenderer
   private:
     void FreeHaze();
     bool HazeProgram();
+    void UploadTexture2D(GLuint* pId, s32* pW, s32* pH, s32* pLevels, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
     void Flush();
     void BindTarget();
     void ApplyState(u32 state);
@@ -175,6 +182,10 @@ class GLRenderer : public IRenderer
     GLuint mLightCellTex = 0;
     GLuint mLightIndexTex = 0;
     GLint mUniLightGrid = -1;
+    GLint mUniEmissive = -1;
+    GLint mUniHasEmissive = -1;
+    GLint mUniNight = -1;
+    f32 mNight = 0.0f;
     f32 mLightGrid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     std::vector<u32> mLightCells;
     std::vector<u8> mLightIndices;

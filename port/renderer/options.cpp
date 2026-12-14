@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 #include "options.hpp"
 #include <ctype.h>
 #include <stdio.h>
@@ -151,7 +152,8 @@ void OptionsFile::Update()
     next.mGeneration = mEffective.mGeneration;
     if (next.mTrueColour != mEffective.mTrueColour || next.mBloom != mEffective.mBloom ||
         next.mPerPixelLighting != mEffective.mPerPixelLighting || next.mTextureFilter != mEffective.mTextureFilter ||
-        next.mMsaa != mEffective.mMsaa || next.mSoftShadows != mEffective.mSoftShadows)
+        next.mMsaa != mEffective.mMsaa || next.mSoftShadows != mEffective.mSoftShadows ||
+        next.mEmissive != mEffective.mEmissive)
     {
         next.mGeneration++;
     }

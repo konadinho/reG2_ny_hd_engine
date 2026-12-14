@@ -233,6 +233,7 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
 
 // HD texture pack state (gl_hires_textures): supports multiple live style caches (e.g. game wil.sty + pause fstyle.sty).
 bool gHiresTextures = false;
+bool gEmissive = false;
 struct HiresSpriteMeta
 {
     const u8* mData;
@@ -452,8 +453,12 @@ void StampCarMaskOverlay(std::vector<u32>& outPixels, s32 outW, s32 outH, const 
     }
 }
 
-bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH)
+bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem)
 {
+    if (pSidecarStem)
+    {
+        pSidecarStem->clear();
+    }
     if (!gHiresTextures || gHiresBanks.empty() || !pTexture->field_14_original_pixel_data_ptr)
     {
         return false;
@@ -477,9 +482,18 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
             if ((rem % 64u) == 0 && (rem / 64u) < 4u)
             {
                 const u32 tileIdx = (u32)(strip * 4u + rem / 64u);
-                char path[256];
-                snprintf(path, sizeof(path), "data/hires/%s/tile_%04u.png", bank.mStyle.c_str(), tileIdx);
-                return LoadPngRgba(path, &outPixels, pW, pH);
+                char stem[256];
+                snprintf(stem, sizeof(stem), "data/hires/%s/tile_%04u", bank.mStyle.c_str(), tileIdx);
+                std::string path = std::string(stem) + ".png";
+                if (LoadPngRgba(path.c_str(), &outPixels, pW, pH))
+                {
+                    if (pSidecarStem)
+                    {
+                        *pSidecarStem = stem;
+                    }
+                    return true;
+                }
+                return false;
             }
         }
 
@@ -570,13 +584,18 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
             const HiresSpriteMeta& meta = bank.mSprites[spIt->second];
             if (w == meta.mW && h == meta.mH)
             {
-                char spath[256];
-                snprintf(spath, sizeof(spath), "data/hires/%s/sprite_%04u.png", bank.mStyle.c_str(), (unsigned)meta.mIdx);
-                if (!LoadPngRgba(spath, &outPixels, pW, pH))
+                char stem[256];
+                snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u", bank.mStyle.c_str(), (unsigned)meta.mIdx);
+                std::string spath = std::string(stem) + ".png";
+                if (!LoadPngRgba(spath.c_str(), &outPixels, pW, pH))
                 {
                     return false;
                 }
                 ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH);
+                if (pSidecarStem)
+                {
+                    *pSidecarStem = stem;
+                }
                 return true;
             }
         }
@@ -611,19 +630,39 @@ RTexture* Resolve(STexture* pTexture, int variant)
         const s32 h = pTexture->field_10_height;
         std::vector<u32> hdPixels;
         s32 hdW = 0, hdH = 0;
+        std::string sidecarStem;
         if (pData->mImage)
         {
             pData->mHires = false;
             gRenderer->UploadTexture(pData->mTex[variant], w, h, &pData->mPixels[0], RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
         }
-        else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH))
+        else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem))
         {
             pData->mHires = true;
-            gRenderer->UploadTexture(pData->mTex[variant], hdW, hdH, &hdPixels[0], variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE);
+            const RMipmaps mip = variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE;
+            gRenderer->UploadTexture(pData->mTex[variant], hdW, hdH, &hdPixels[0], mip);
+            bool hasEm = false;
+            if (gEmissive && !sidecarStem.empty())
+            {
+                std::string emPath = sidecarStem + "_e.png";
+                std::vector<u32> emPx;
+                s32 emW = 0, emH = 0;
+                if (LoadPngRgba(emPath.c_str(), &emPx, &emW, &emH))
+                {
+                    gRenderer->UploadSidecar(pData->mTex[variant], 0, emW, emH, &emPx[0], mip);
+                    hasEm = true;
+                }
+            }
+            if (!hasEm)
+            {
+                gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
+            }
         }
         else if (pTexture->field_14_original_pixel_data_ptr && pTexture->field_18_pPaltData && w > 0 && h > 0)
         {
             pData->mHires = false;
+            gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             const u32* pal = ((const PalEntry*)pTexture->field_18_pPaltData)->mRgba[variant];
             const s32 slot = SlotSize(w, h);
             gConvertBuffer.assign((size_t)slot * slot, 0);
@@ -682,6 +721,12 @@ void SyncOptions()
         return;
     }
     gOptionsGeneration = gRenderer->Options().mGeneration;
+    const bool emissive = gRenderer->Options().mEmissive;
+    if (emissive != gEmissive)
+    {
+        gEmissive = emissive;
+        gTextureEpoch++;
+    }
     const bool trueColour = gRenderer->Options().mTrueColour;
     if (trueColour != gTrueColour)
     {

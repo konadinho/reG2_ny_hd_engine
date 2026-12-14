@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-14).
 #include "gl_renderer.hpp"
 #include <algorithm>
 #include <math.h>
@@ -146,6 +147,9 @@ const char* kSceneFS =
     "uniform vec3 uAoGrid;\n"
     "uniform float uAo;\n"
     "uniform int uAoDebug;\n"
+    "uniform sampler2D uEmissive;\n"
+    "uniform int uHasEmissive;\n"
+    "uniform float uNight;\n"
     "layout(location = 0) out vec4 oColor;\n"
     "layout(location = 1) out vec4 oBloom;\n"
     "layout(location = 2) out vec4 oShadow;\n"
@@ -270,6 +274,13 @@ const char* kSceneFS =
     "    oColor = t * c;\n"
     "    if (uAoDebug != 0 && vAo > 0.0) oColor.rgb = vec3(ao) * t.a;\n"
     "    if (uPerPixel != 0 && vLit > 0.5) oColor.rgb += min(gHaze, vec3(0.3)) * t.a;\n"
+    "    vec3 emissive = vec3(0.0);\n"
+    "    if (uHasEmissive != 0 && uNight > 0.001)\n"
+    "    {\n"
+    "        vec4 e = texture(uEmissive, uv);\n"
+    "        emissive = e.rgb * e.a * uNight * t.a;\n"
+    "        oColor.rgb = min(oColor.rgb + emissive, vec3(1.0));\n"
+    "    }\n"
     "    oShadow = vec4(0.0, 0.0, 0.0, oColor.a);\n"
     // With a shadow mask, additive draws blend with (1, 1 - alpha): no alpha keeps them additive, and the
     // mask is lightened by their brightness, as a shadow under them would have been.
@@ -278,7 +289,7 @@ const char* kSceneFS =
     "        oShadow.a = max(oColor.r, max(oColor.g, oColor.b));\n"
     "        oColor.a = 0.0;\n"
     "    }\n"
-    "    oBloom = uAdditive != 0 ? oColor : vec4(0.0, 0.0, 0.0, oColor.a);\n"
+    "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55, oColor.a);\n"
     "}\n";
 
 // Fullscreen triangle; also composites the CPU surface (alpha 0 where the game did not write).
@@ -392,6 +403,7 @@ const s32 kOcclusionUnit = 4;
 const s32 kLightGrid = 32;
 const s32 kLightCellUnit = 5;
 const s32 kLightIndexUnit = 6;
+const s32 kEmissiveUnit = 7;
 const s32 kLightIndexWidth = 1024;
 const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
 const GLenum kTextureMaxAnisotropy = 0x84FE;
@@ -637,6 +649,10 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         mUniAoGrid = gl.glGetUniformLocation(mProgram, "uAoGrid");
         mUniAo = gl.glGetUniformLocation(mProgram, "uAo");
         mUniAoDebug = gl.glGetUniformLocation(mProgram, "uAoDebug");
+        mUniEmissive = gl.glGetUniformLocation(mProgram, "uEmissive");
+        mUniHasEmissive = gl.glGetUniformLocation(mProgram, "uHasEmissive");
+        mUniNight = gl.glGetUniformLocation(mProgram, "uNight");
+        gl.glUniform1i(mUniEmissive, kEmissiveUnit);
     }
     GLuint posts[4] = {mPresentProgram, mDownProgram, mBlurProgram, mComposeProgram};
     for (int i = 0; i < 4; i++)
@@ -1165,34 +1181,19 @@ void GLRenderer::RestoreTextures()
 #endif
 }
 
-void GLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
+void GLRenderer::UploadTexture2D(GLuint* pId, s32* pW, s32* pH, s32* pLevels, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
 {
-    if (!mReady || !pTex || width <= 0 || height <= 0)
+    if (!*pId)
     {
-        return;
+        gl.glGenTextures(1, pId);
     }
-    if (pTex == mBatchTex)
-    {
-        Flush();
-    }
-    if (!pTex->mId)
-    {
-        gl.glGenTextures(1, &pTex->mId);
-    }
-#if defined(GTA2GL_KEEP_TEXTURES)
-    if (pTex->mCopy.data() != pRgba)
-    {
-        pTex->mCopy.assign(pRgba, pRgba + (size_t)width * height);
-    }
-    pTex->mMipmaps = mipmaps;
-#endif
     mUploads++;
-    gl.glBindTexture(GL_TEXTURE_2D, pTex->mId);
-    if (pTex->mWidth != width || pTex->mHeight != height)
+    gl.glBindTexture(GL_TEXTURE_2D, *pId);
+    if (*pW != width || *pH != height)
     {
         gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pRgba);
-        pTex->mWidth = width;
-        pTex->mHeight = height;
+        *pW = width;
+        *pH = height;
     }
     else
     {
@@ -1218,7 +1219,52 @@ void GLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32*
         }
     }
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
-    pTex->mLevels = levels;
+    *pLevels = levels;
+}
+
+void GLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
+{
+    if (!mReady || !pTex || width <= 0 || height <= 0 || !pRgba)
+    {
+        return;
+    }
+    if (pTex == mBatchTex)
+    {
+        Flush();
+    }
+#if defined(GTA2GL_KEEP_TEXTURES)
+    if (pTex->mCopy.data() != pRgba)
+    {
+        pTex->mCopy.assign(pRgba, pRgba + (size_t)width * height);
+    }
+    pTex->mMipmaps = mipmaps;
+#endif
+    UploadTexture2D(&pTex->mId, &pTex->mWidth, &pTex->mHeight, &pTex->mLevels, width, height, pRgba, mipmaps);
+}
+
+void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
+{
+    if (!mReady || !pTex || slot != 0)
+    {
+        return;
+    }
+    if (pTex == mBatchTex)
+    {
+        Flush();
+    }
+    if (!pRgba || width <= 0 || height <= 0)
+    {
+        if (pTex->mEmissiveId)
+        {
+            gl.glDeleteTextures(1, &pTex->mEmissiveId);
+            pTex->mEmissiveId = 0;
+            pTex->mEmissiveW = pTex->mEmissiveH = 0;
+            pTex->mEmissiveLevels = 1;
+        }
+        return;
+    }
+    UploadTexture2D(&pTex->mEmissiveId, &pTex->mEmissiveW, &pTex->mEmissiveH, &pTex->mEmissiveLevels, width, height, pRgba, mipmaps);
+    gl.glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void GLRenderer::FreeTexture(RTexture* pTex)
@@ -1235,6 +1281,10 @@ void GLRenderer::FreeTexture(RTexture* pTex)
     if (mReady && pTex->mId)
     {
         gl.glDeleteTextures(1, &pTex->mId);
+    }
+    if (mReady && pTex->mEmissiveId)
+    {
+        gl.glDeleteTextures(1, &pTex->mEmissiveId);
     }
 #if defined(GTA2GL_KEEP_TEXTURES)
     mTextures.erase(pTex);
@@ -1421,6 +1471,9 @@ void GLRenderer::SetLights(const RLight* pLights, s32 count, const f32* pAmbient
     mNumLights = count;
     mAmbient[0] = pAmbient[0], mAmbient[1] = pAmbient[1], mAmbient[2] = pAmbient[2];
     mUnlitAmbient = unlitAmbient;
+    mNight = 1.0f - unlitAmbient;
+    if (mNight < 0.0f) mNight = 0.0f;
+    if (mNight > 1.0f) mNight = 1.0f;
     mStateValid = false;
 }
 
@@ -1535,6 +1588,7 @@ void GLRenderer::ApplyState(u32 state)
         gl.glUniform1f(mUniAo, mAoStrength);
         gl.glUniform1i(mUniAoDebug, sAoDebug && atoi(sAoDebug) ? 1 : 0);
         gl.glUniform3f(mUniAoGrid, (f32)mAoGrid[0], (f32)mAoGrid[1], (f32)mAoGrid[2]);
+        gl.glUniform1f(mUniNight, mNight);
     }
     gl.glBindSampler(0, (state & kStateMipmap) ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
     if (state & RS_PIXEL_EXACT)
@@ -1585,7 +1639,7 @@ void GLRenderer::Flush()
         mBatch.clear();
         return;
     }
-    const int scene = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f) ? 1 : 0;
+    const int scene = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive) ? 1 : 0;
     if (scene != mActiveScene)
     {
         mActiveScene = scene;
@@ -1621,6 +1675,20 @@ void GLRenderer::Flush()
     const u32 state = mOptions.mTextureFilter == 3 && !mSmoothMagnify ? mBatchState & ~RS_FILTER_LINEAR : mBatchState;
     const bool mipmap = mOptions.Mipmaps() && mBatchTex && mBatchTex->mLevels > 1 &&
                         (state & (RS_FILTER_LINEAR | RS_PIXEL_EXACT)) == RS_FILTER_LINEAR;
+    if (scene == 1)
+    {
+        const GLuint emId = (mOptions.mEmissive && mBatchTex) ? mBatchTex->mEmissiveId : 0;
+        gl.glUniform1i(mUniHasEmissive, emId ? 1 : 0);
+        if (emId)
+        {
+            gl.glActiveTexture(GL_TEXTURE0 + kEmissiveUnit);
+            gl.glBindTexture(GL_TEXTURE_2D, emId);
+            const bool emMip = mOptions.Mipmaps() && mBatchTex->mEmissiveLevels > 1 &&
+                               (state & (RS_FILTER_LINEAR | RS_PIXEL_EXACT)) == RS_FILTER_LINEAR;
+            gl.glBindSampler(kEmissiveUnit, emMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
+            gl.glActiveTexture(GL_TEXTURE0);
+        }
+    }
     ApplyState(mipmap ? state | kStateMipmap : state);
     gl.glDrawArrays(GL_TRIANGLES, 0, (GLsizei)mBatch.size());
     mDrawCalls++;

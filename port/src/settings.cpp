@@ -35,6 +35,7 @@ bool port_GameRunning();
 void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighting, int textureFilter, int msaa, bool softShadows);
 void port_SetLampHemisphere(bool enabled);
 void port_SetHiresTextures(bool enabled);
+void port_SetEmissive(bool enabled);
 int port_MaxMsaaSamples();
 unsigned port_RegistryGeneration();
 void port_ApplyVsync();
@@ -1726,6 +1727,7 @@ void ApplyRenderOptions()
                           kTextureFilterValues[TextureFilterIndex()], kMsaaValues[MsaaIndex()], Screen(kShadows) != 0);
     port_SetLampHemisphere(gRegistry.Get_Screen_Setting("gl_lamp_hemisphere", 0) != 0);
     port_SetHiresTextures(gRegistry.Get_Screen_Setting("gl_hires_textures", 0) != 0);
+    port_SetEmissive(gRegistry.Get_Screen_Setting("gl_emissive", 0) != 0);
 #endif
 }
 
