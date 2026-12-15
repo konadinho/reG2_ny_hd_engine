@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 #include "fire_smoke.hpp"
 #include "Explosion.hpp"
 #include "Game.hpp"
@@ -16,8 +17,11 @@
 #include "view.hpp"
 #include <math.h>
 #include <string.h>
+#include <vector>
 
 #if defined(GTA2_PORT_SDL)
+bool port_HiresTexturesEnabled();
+bool port_LoadHiresSpriteRgba(const void* pSty, u16 spriteIdx, std::vector<u32>* pOut, s32* pW, s32* pH);
 void port_ClearSmokeLights();
 bool port_PerPixelLighting();
 void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version, const f32* pCorners, const u32* pColours,
@@ -148,13 +152,33 @@ f32 Noise3(u32 seed, f32 x, f32 y, f32 t)
 const s32 kSmallFrames = 7, kBigFrames = 4, kFrames = kSmallFrames + kBigFrames;
 const s32 kCell = 34;
 const s32 kAtlasW = 256, kAtlasH = 128;
-const s32 kCellsPerRow = kAtlasW / kCell;
-u32 sSmokePixels[kAtlasW * kAtlasH];
+const s32 kCellHi = 136;
+const s32 kAtlasWHi = 1024, kAtlasHHi = 512;
+s32 sCell = kCell;
+s32 sAtlasW = kAtlasW;
+s32 sAtlasH = kAtlasH;
+s32 sCellsPerRow = kAtlasW / kCell;
+std::vector<u32> sSmokePixels;
 // Each frame's texels that can show, in its cell (left, top, right, bottom): its opaque box grown by what the
 // filtering and the sample shift reach.
 f32 sFrameBox[kFrames][4];
 u32 sSmokeVersion;
 const void* sSmokeSource;
+bool sSmokeHiresMode;
+
+u32 TintSmokeTexel(f32 r, f32 g, f32 b, u32 a)
+{
+    const f32 lum0 = 0.3f * r + 0.59f * g + 0.11f * b;
+    // A third of the colour kept, a little warm, the shading flattened towards a mid grey and the near
+    // black of the billows lifted, so that overlapping wisps merge into one smoke.
+    const f32 lum = 140.0f + (lum0 - 140.0f) * 0.6f;
+    const f32 k = 0.33f;
+    const f32 lift = 30.0f * (1.0f - lum / 255.0f);
+    const u32 ro = static_cast<u32>(fminf(lum + (r - lum) * k + lift + 6.0f, 255.0f));
+    const u32 go = static_cast<u32>(fminf(lum + (g - lum) * k + lift, 255.0f));
+    const u32 bo = static_cast<u32>(fminf(lum + (b - lum) * k + lift - 6.0f, 255.0f));
+    return ro | (go << 8) | (bo << 16) | (a << 24);
+}
 
 // Whether the wisps' frames are in hand for the loaded style (rebuilt when it changes).
 bool MakeSmokeTexture()
@@ -164,108 +188,184 @@ bool MakeSmokeTexture()
         return false;
     }
     const s32 base = gObjectDefinitions->mDef112BaseSpriteIdx;
-    const sprite_index* pFirst =
-        gGtx_0x106C->get_sprite_index(gGtx_0x106C->GetSpriteTrueIndex(sprite_types_enum::code_obj2_8, static_cast<s16>(base + 103)));
+    const u16 firstTrueIdx = gGtx_0x106C->GetSpriteTrueIndex(sprite_types_enum::code_obj2_8, static_cast<s16>(base + 103));
+    const sprite_index* pFirst = gGtx_0x106C->get_sprite_index(firstTrueIdx);
     if (!pFirst || !pFirst->mpData)
     {
         return false;
     }
-    if (pFirst->mpData == sSmokeSource)
+    bool hires = false;
+#if defined(GTA2_PORT_SDL)
+    std::vector<u32> probeRgba;
+    s32 probeW = 0, probeH = 0;
+    hires = port_HiresTexturesEnabled() && port_LoadHiresSpriteRgba(gGtx_0x106C, firstTrueIdx, &probeRgba, &probeW, &probeH);
+#endif
+    if (pFirst->mpData == sSmokeSource && hires == sSmokeHiresMode && !sSmokePixels.empty())
     {
         return true;
     }
-    memset(sSmokePixels, 0, sizeof(sSmokePixels));
-    u32 version = 2166136261u;
+
+    sCell = hires ? kCellHi : kCell;
+    sAtlasW = hires ? kAtlasWHi : kAtlasW;
+    sAtlasH = hires ? kAtlasHHi : kAtlasH;
+    sCellsPerRow = sAtlasW / sCell;
+    sSmokePixels.assign(static_cast<size_t>(sAtlasW) * sAtlasH, 0u);
+    u32 version = hires ? 0x9E3779B9u : 2166136261u;
+
     for (s32 f = 0; f < kFrames; f++)
     {
         const s16 idx = static_cast<s16>(base + (f < kSmallFrames ? 103 + f : 157 + f - kSmallFrames));
         const u16 trueIdx = gGtx_0x106C->GetSpriteTrueIndex(sprite_types_enum::code_obj2_8, idx);
         const sprite_index* pIndex = gGtx_0x106C->get_sprite_index(trueIdx);
-        const u8* pPal = gGtx_0x106C->GetPalData(gGtx_0x106C->get_phys_pal(gGtx_0x106C->GetTruePalette(palette_types_enum::sprites_2, trueIdx)));
-        const s32 w = pIndex->mWidth < kCell - 2 ? pIndex->mWidth : kCell - 2;
-        const s32 h = pIndex->mHeight < kCell - 2 ? pIndex->mHeight : kCell - 2;
-        const s32 x0 = (f % kCellsPerRow) * kCell + (kCell - w) / 2, y0 = (f / kCellsPerRow) * kCell + (kCell - h) / 2;
-        for (s32 y = 0; y < h; y++)
+
+        bool loadedHi = false;
+#if defined(GTA2_PORT_SDL)
+        if (hires)
         {
-            for (s32 x = 0; x < w; x++)
+            std::vector<u32> rgba;
+            s32 srcW = 0, srcH = 0;
+            if (port_LoadHiresSpriteRgba(gGtx_0x106C, trueIdx, &rgba, &srcW, &srcH) && srcW > 0 && srcH > 0)
             {
-                const u8 c = pIndex->mpData[y * 256 + x];
-                if (!c)
+                loadedHi = true;
+                const s32 maxDim = sCell - 8;
+                const s32 dstW = srcW <= maxDim ? srcW : maxDim;
+                const s32 dstH = srcH <= maxDim ? srcH : maxDim;
+                const s32 x0 = (f % sCellsPerRow) * sCell + (sCell - dstW) / 2;
+                const s32 y0 = (f / sCellsPerRow) * sCell + (sCell - dstH) / 2;
+                const s32 sx0 = (srcW - dstW) / 2;
+                const s32 sy0 = (srcH - dstH) / 2;
+                for (s32 y = 0; y < dstH; y++)
                 {
-                    continue;
+                    for (s32 x = 0; x < dstW; x++)
+                    {
+                        const u32 c = rgba[static_cast<size_t>(sy0 + y) * srcW + sx0 + x];
+                        const u32 a = (c >> 24) & 0xFFu;
+                        if (!a)
+                        {
+                            continue;
+                        }
+                        const f32 r = static_cast<f32>(c & 0xFFu);
+                        const f32 g = static_cast<f32>((c >> 8) & 0xFFu);
+                        const f32 b = static_cast<f32>((c >> 16) & 0xFFu);
+                        const u32 px = TintSmokeTexel(r, g, b, a);
+                        sSmokePixels[static_cast<size_t>(y0 + y) * sAtlasW + x0 + x] = px;
+                        version = (version ^ px) * 16777619u;
+                    }
                 }
-                // Palette entries are 64 dwords apart, 0x00RRGGBB.
-                u32 rgb;
-                memcpy(&rgb, pPal + c * 256, 4);
-                const f32 r = static_cast<f32>((rgb >> 16) & 0xFF), g = static_cast<f32>((rgb >> 8) & 0xFF), b = static_cast<f32>(rgb & 0xFF);
-                const f32 lum0 = 0.3f * r + 0.59f * g + 0.11f * b;
-                // A third of the colour kept, a little warm, the shading flattened towards a mid grey and the near
-                // black of the billows lifted, so that overlapping wisps merge into one smoke.
-                const f32 lum = 140.0f + (lum0 - 140.0f) * 0.6f;
-                const f32 k = 0.33f;
-                const f32 lift = 30.0f * (1.0f - lum / 255.0f);
-                const u32 ro = static_cast<u32>(fminf(lum + (r - lum) * k + lift + 6.0f, 255.0f));
-                const u32 go = static_cast<u32>(fminf(lum + (g - lum) * k + lift, 255.0f));
-                const u32 bo = static_cast<u32>(fminf(lum + (b - lum) * k + lift - 6.0f, 255.0f));
-                const u32 px = ro | go << 8 | bo << 16 | 0xFF000000u;
-                sSmokePixels[(y0 + y) * kAtlasW + x0 + x] = px;
-                version = (version ^ px) * 16777619u;
             }
         }
-    }
-    // A texel next to a transparent one is half opaque: a soft rim a texel wide, as the game's own filtering gives.
-    for (s32 y = 1; y < kAtlasH - 1; y++)
-    {
-        for (s32 x = 1; x < kAtlasW - 1; x++)
+#endif
+        if (!loadedHi)
         {
-            u32& px = sSmokePixels[y * kAtlasW + x];
-            if (px && (!sSmokePixels[y * kAtlasW + x - 1] || !sSmokePixels[y * kAtlasW + x + 1] || !sSmokePixels[(y - 1) * kAtlasW + x] ||
-                       !sSmokePixels[(y + 1) * kAtlasW + x]))
+            const u8* pPal =
+                gGtx_0x106C->GetPalData(gGtx_0x106C->get_phys_pal(gGtx_0x106C->GetTruePalette(palette_types_enum::sprites_2, trueIdx)));
+            const s32 maxDim = sCell - 2;
+            const s32 w = pIndex->mWidth < maxDim ? pIndex->mWidth : maxDim;
+            const s32 h = pIndex->mHeight < maxDim ? pIndex->mHeight : maxDim;
+            const s32 x0 = (f % sCellsPerRow) * sCell + (sCell - w) / 2, y0 = (f / sCellsPerRow) * sCell + (sCell - h) / 2;
+            for (s32 y = 0; y < h; y++)
             {
-                px = (px & 0xFFFFFFu) | 0x8C000000u;
+                for (s32 x = 0; x < w; x++)
+                {
+                    const u8 c = pIndex->mpData[y * 256 + x];
+                    if (!c)
+                    {
+                        continue;
+                    }
+                    // Palette entries are 64 dwords apart, 0x00RRGGBB.
+                    u32 rgb;
+                    memcpy(&rgb, pPal + c * 256, 4);
+                    const f32 r = static_cast<f32>((rgb >> 16) & 0xFF), g = static_cast<f32>((rgb >> 8) & 0xFF),
+                              b = static_cast<f32>(rgb & 0xFF);
+                    const u32 px = TintSmokeTexel(r, g, b, 0xFFu);
+                    sSmokePixels[static_cast<size_t>(y0 + y) * sAtlasW + x0 + x] = px;
+                    version = (version ^ px) * 16777619u;
+                }
             }
         }
     }
+    if (!hires)
+    {
+        // A texel next to a transparent one is half opaque: a soft rim a texel wide, as the game's own filtering gives.
+        for (s32 y = 1; y < sAtlasH - 1; y++)
+        {
+            for (s32 x = 1; x < sAtlasW - 1; x++)
+            {
+                u32& px = sSmokePixels[static_cast<size_t>(y) * sAtlasW + x];
+                if (px && (!sSmokePixels[static_cast<size_t>(y) * sAtlasW + x - 1] || !sSmokePixels[static_cast<size_t>(y) * sAtlasW + x + 1] ||
+                           !sSmokePixels[static_cast<size_t>(y - 1) * sAtlasW + x] || !sSmokePixels[static_cast<size_t>(y + 1) * sAtlasW + x]))
+                {
+                    px = (px & 0xFFFFFFu) | 0x8C000000u;
+                }
+            }
+        }
+    }
+    const s32 kMargin = hires ? 12 : 3;
     for (s32 f = 0; f < kFrames; f++)
     {
-        const s32 cx = (f % kCellsPerRow) * kCell, cy = (f / kCellsPerRow) * kCell;
-        s32 x0 = kCell, y0 = kCell, x1 = 0, y1 = 0;
-        for (s32 y = 0; y < kCell; y++)
+        const s32 cx = (f % sCellsPerRow) * sCell, cy = (f / sCellsPerRow) * sCell;
+        s32 x0 = sCell, y0 = sCell, x1 = 0, y1 = 0;
+        for (s32 y = 0; y < sCell; y++)
         {
-            for (s32 x = 0; x < kCell; x++)
+            for (s32 x = 0; x < sCell; x++)
             {
-                if (sSmokePixels[(cy + y) * kAtlasW + cx + x])
+                if (sSmokePixels[static_cast<size_t>(cy + y) * sAtlasW + cx + x])
                 {
                     x0 = x < x0 ? x : x0, x1 = x + 1 > x1 ? x + 1 : x1;
                     y0 = y < y0 ? y : y0, y1 = y + 1 > y1 ? y + 1 : y1;
                 }
             }
         }
-        const s32 kMargin = 3;
         sFrameBox[f][0] = static_cast<f32>(x0 - kMargin > 0 ? x0 - kMargin : 0);
         sFrameBox[f][1] = static_cast<f32>(y0 - kMargin > 0 ? y0 - kMargin : 0);
-        sFrameBox[f][2] = static_cast<f32>(x1 + kMargin < kCell ? x1 + kMargin : kCell);
-        sFrameBox[f][3] = static_cast<f32>(y1 + kMargin < kCell ? y1 + kMargin : kCell);
+        sFrameBox[f][2] = static_cast<f32>(x1 + kMargin < sCell ? x1 + kMargin : sCell);
+        sFrameBox[f][3] = static_cast<f32>(y1 + kMargin < sCell ? y1 + kMargin : sCell);
         if (x1 <= x0 || y1 <= y0)
         {
             sFrameBox[f][0] = sFrameBox[f][1] = 0.0f;
-            sFrameBox[f][2] = sFrameBox[f][3] = static_cast<f32>(kCell);
+            sFrameBox[f][2] = sFrameBox[f][3] = static_cast<f32>(sCell);
         }
     }
     sSmokeSource = pFirst->mpData;
+    sSmokeHiresMode = hires;
     sSmokeVersion = version;
     return true;
 }
 
-// An ember: a solid square, drawn as one or two of the game's texels on whole pixels.
-const s32 kEmberTex = 4;
-u32 sEmberPixels[kEmberTex * kEmberTex];
+// An ember: a solid 4x4 square in vanilla, or a 16x16 soft radial glow when HD textures are on.
+const s32 kEmberTex1x = 4;
+const s32 kEmberTexHi = 16;
+s32 sEmberTex = kEmberTex1x;
+u32 sEmberVersion = 1;
+u32 sEmberPixels[kEmberTexHi * kEmberTexHi];
 
-void MakeEmberTexture()
+void MakeEmberTexture(bool hires)
 {
-    for (s32 i = 0; i < kEmberTex * kEmberTex; i++)
+    if (!hires)
     {
-        sEmberPixels[i] = 0xFFFFFFFFu;
+        sEmberTex = kEmberTex1x;
+        sEmberVersion = 1;
+        for (s32 i = 0; i < sEmberTex * sEmberTex; i++)
+        {
+            sEmberPixels[i] = 0xFFFFFFFFu;
+        }
+        return;
+    }
+    sEmberTex = kEmberTexHi;
+    sEmberVersion = 3;
+    const f32 edgeExp = expf(-3.8f);
+    for (s32 y = 0; y < sEmberTex; y++)
+    {
+        const f32 ny = ((y + 0.5f) / sEmberTex) * 2.0f - 1.0f;
+        for (s32 x = 0; x < sEmberTex; x++)
+        {
+            const f32 nx = ((x + 0.5f) / sEmberTex) * 2.0f - 1.0f;
+            const f32 r2 = nx * nx + ny * ny;
+            const f32 fall = fmaxf(0.0f, (expf(-r2 * 3.8f) - edgeExp) / (1.0f - edgeExp));
+            const u32 ch = static_cast<u32>(fminf(255.0f, fall * 255.0f + 0.5f));
+            // FLAG_BLEND_ADD draws with GL_ONE source factor, so premultiply RGB by falloff.
+            sEmberPixels[y * sEmberTex + x] = ch | (ch << 8) | (ch << 16) | (ch << 24);
+        }
     }
 }
 
@@ -543,19 +643,19 @@ void BuildPuffs(f64 now, bool trim)
         const u32 a = static_cast<u32>(alpha * 255.0f);
         const f32 spin = Hash(p.mSeed, 4) * 6.2831853f + (Hash(p.mSeed, 5) - 0.5f) * 1.2f * u;
         const bool flip = Hash(p.mSeed, 6) < 0.5f;
-        const f32 du = static_cast<f32>(kCell) / kAtlasW, dv = static_cast<f32>(kCell) / kAtlasH;
-        const f32 u0 = (frame % kCellsPerRow) * du, v0 = (frame / kCellsPerRow) * dv;
+        const f32 du = static_cast<f32>(sCell) / sAtlasW, dv = static_cast<f32>(sCell) / sAtlasH;
+        const f32 u0 = (frame % sCellsPerRow) * du, v0 = (frame / sCellsPerRow) * dv;
         // Only the frame's texels that can show, where that changes no pixel: magnified (level 0 of the mip levels, no
         // farther reach) and with the light per pixel (a colour per corner would be spread differently).
         f32 part[4];
-        const bool cut = trim && 2.0f * half >= kCell;
+        const bool cut = trim && 2.0f * half >= sCell;
         if (cut)
         {
             const f32* box = sFrameBox[frame];
-            part[0] = (flip ? kCell - box[2] : box[0]) * (2.0f / kCell) - 1.0f;
-            part[1] = box[1] * (2.0f / kCell) - 1.0f;
-            part[2] = (flip ? kCell - box[0] : box[2]) * (2.0f / kCell) - 1.0f;
-            part[3] = box[3] * (2.0f / kCell) - 1.0f;
+            part[0] = (flip ? sCell - box[2] : box[0]) * (2.0f / sCell) - 1.0f;
+            part[1] = box[1] * (2.0f / sCell) - 1.0f;
+            part[2] = (flip ? sCell - box[0] : box[2]) * (2.0f / sCell) - 1.0f;
+            part[3] = box[3] * (2.0f / sCell) - 1.0f;
         }
         Corners(&sPuffCorners[count * 28], sx, sy, half, x, y, z, size * 0.5f, spin, flip ? u0 + du : u0, v0, flip ? -du : du, dv,
                 cut ? part : NULL);
@@ -708,7 +808,8 @@ void Update(bool smoke)
 
 void DrawLayer(s32 layer)
 {
-    static bool sEmberTexture;
+    static bool sEmberInit;
+    static bool sEmberHires;
     static bool sSmoke;
     PortShotFlash::DrawLayer(layer); // with the same layers, whatever FIRE EFFECTS is set to
     PortGunFx::DrawLayer(layer);
@@ -723,10 +824,15 @@ void DrawLayer(s32 layer)
     // The first layer of the frame's map draw brings everything up to date.
     if (layer == 1)
     {
-        if (!sEmberTexture)
+        bool hires = false;
+#if defined(GTA2_PORT_SDL)
+        hires = port_HiresTexturesEnabled();
+#endif
+        if (!sEmberInit || hires != sEmberHires)
         {
-            MakeEmberTexture();
-            sEmberTexture = true;
+            MakeEmberTexture(hires);
+            sEmberInit = true;
+            sEmberHires = hires;
         }
         sSmoke = MakeSmokeTexture();
         Update(sSmoke);
@@ -735,13 +841,13 @@ void DrawLayer(s32 layer)
     const s32 puffs = sPuffStart[layer + 1] - sPuffStart[layer];
     if (sSmoke && puffs)
     {
-        port_DrawParticles(0, kAtlasW, kAtlasH, sSmokePixels, sSmokeVersion, &sPuffCorners[sPuffStart[layer] * 28],
+        port_DrawParticles(0, sAtlasW, sAtlasH, sSmokePixels.data(), sSmokeVersion, &sPuffCorners[sPuffStart[layer] * 28],
                            &sPuffColours[sPuffStart[layer]], puffs, false);
     }
     const s32 embers = sEmberStart[layer + 1] - sEmberStart[layer];
     if (embers)
     {
-        port_DrawParticles(1, kEmberTex, kEmberTex, sEmberPixels, 1, &sEmberCorners[sEmberStart[layer] * 28],
+        port_DrawParticles(1, sEmberTex, sEmberTex, sEmberPixels, sEmberVersion, &sEmberCorners[sEmberStart[layer] * 28],
                            &sEmberColours[sEmberStart[layer]], embers, true);
     }
 #endif

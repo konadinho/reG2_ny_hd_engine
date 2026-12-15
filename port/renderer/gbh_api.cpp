@@ -2271,6 +2271,22 @@ bool port_HiresTexturesEnabled()
     return gHiresTextures;
 }
 
+bool port_LoadHiresSpriteRgba(const void* pSty, u16 spriteIdx, std::vector<u32>* pOut, s32* pW, s32* pH)
+{
+    if (!port_HiresTexturesEnabled() || !pSty || !pOut || !pW || !pH)
+    {
+        return false;
+    }
+    auto it = gStyNames.find(pSty);
+    if (it == gStyNames.end() || it->second.empty())
+    {
+        return false;
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u.png", it->second.c_str(), (unsigned)spriteIdx);
+    return LoadPngRgba(path, pOut, pW, pH);
+}
+
 bool port_HasHiresDoor(u16 sprite_idx, u8 delta_bit)
 {
     if (!gHiresTextures || !gGameStyleCache)
