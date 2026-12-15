@@ -2369,6 +2369,36 @@ void Hud_Brief::StartCurrentBrief()
 
 // https://decomp.me/scratch/exFU8
 MATCH_FUNC(0x5d3b80)
+#if defined(GTA2_PORT)
+// Port (nyc1999): solid/alpha rectangle in 640x480 HUD layout space using active PortUiX/PortUiY anchor.
+static void DrawHudUiQuad(f32 x0, f32 y0, f32 x1, f32 y1, u32 argb)
+{
+    const f32 sx0 = UI_X(Fix16(x0)).ToFloat();
+    const f32 sy0 = UI_Y(Fix16(y0)).ToFloat();
+    const f32 sx1 = UI_X(Fix16(x1)).ToFloat();
+    const f32 sy1 = UI_Y(Fix16(y1)).ToFloat();
+    Vert v[4] = {};
+    v[0].x = sx0;
+    v[0].y = sy0;
+    v[0].z = 1.0f;
+    v[0].diff = argb;
+    v[1].x = sx1;
+    v[1].y = sy0;
+    v[1].z = 1.0f;
+    v[1].diff = argb;
+    v[2].x = sx1;
+    v[2].y = sy1;
+    v[2].z = 1.0f;
+    v[2].diff = argb;
+    v[3].x = sx0;
+    v[3].y = sy1;
+    v[3].z = 1.0f;
+    v[3].diff = argb;
+    // 0x2100 = FLAG_VERTEX_DIFFUSE | FLAG_BLEND_ALPHA (see port/renderer/gbh_api.cpp).
+    pgbh_DrawQuad(0x2100, NULL, v, 255);
+}
+#endif
+
 void Hud_Brief::DrawBrief()
 {
     if (mCurrBriefs)
@@ -2376,6 +2406,37 @@ void Hud_Brief::DrawBrief()
 #if defined(GTA2_PORT)
         // Port: widescreen HUD, the face and the text span the layout's width, so they stay together, centred.
         PortUiCentred centred;
+        if (!PortPauseMenu::IsDrawingStats())
+        {
+            static s32 sBriefBackdrop = -1;
+            if (sBriefBackdrop < 0)
+            {
+                sBriefBackdrop = gRegistry.Get_Screen_Setting("hud_brief_backdrop", 0);
+            }
+            if (sBriefBackdrop != 0)
+            {
+                const f32 firstY = static_cast<f32>(480 - GetLineSpacingFromFontType_5D7700_inlined(gBriefFont) * mNumLines);
+                const s32 maxW = Frontend::GetMaxTextWidth(mStr, gBriefFont);
+                const f32 boxL = 56.0f;
+                f32 boxR = 64.0f + static_cast<f32>(maxW) + 14.0f;
+                if (boxR < 580.0f)
+                {
+                    boxR = 580.0f;
+                }
+                if (boxR > 632.0f)
+                {
+                    boxR = 632.0f;
+                }
+                const f32 boxT = firstY - 7.0f;
+                const f32 boxB = 479.0f;
+                // Matte #080A0C charcoal fill, 2.5px #DC2420 crimson top bar, 1px #404854 slate hairline border.
+                DrawHudUiQuad(boxL, boxT, boxR, boxB, 0xDC080A0Cu);
+                DrawHudUiQuad(boxL, boxT, boxR, boxT + 2.5f, 0xFFDC2420u);
+                DrawHudUiQuad(boxL, boxB - 1.0f, boxR, boxB, 0xFF404854u);
+                DrawHudUiQuad(boxL, boxT + 2.5f, boxL + 1.0f, boxB - 1.0f, 0xFF404854u);
+                DrawHudUiQuad(boxR - 1.0f, boxT + 2.5f, boxR, boxB - 1.0f, 0xFF404854u);
+            }
+        }
 #endif
         DrawFigureScaled(sprite_types_enum::user_6,
                          mFaceVariant + 3 * mFaceIdx + 16,
@@ -2604,6 +2665,30 @@ void Hud_CarName::DrawCarName()
 {
     if (mDisplayTime)
     {
+#if defined(GTA2_PORT)
+        s32 draw_y = mYpos;
+        static s32 sCarNameBottom = -1;
+        if (sCarNameBottom < 0)
+        {
+            sCarNameBottom = gRegistry.Get_Screen_Setting("hud_carname_bottom", 0);
+        }
+        const bool bottomActive = (sCarNameBottom != 0 && !PortPauseMenu::IsDrawingStats());
+        if (bottomActive)
+        {
+            s32 target_y = 457;
+            if (gHud_2B00 && gHud_2B00->mBrief.mCurrBriefs)
+            {
+                const s32 lineSpacing = GetLineSpacingFromFontType_5D7700_inlined(gBriefFont);
+                const s32 briefTop = 480 - lineSpacing * gHud_2B00->mBrief.mNumLines;
+                target_y = briefTop - 29;
+            }
+            // mYpos slides -17 .. +23; mirror relative to settled y=23 so it enters from the bottom edge.
+            draw_y = target_y + (23 - mYpos);
+        }
+        const Fix16 banner_y = bottomActive ? Fix16(draw_y) : Fix16(static_cast<u32>(mYpos));
+#else
+        const Fix16 banner_y(static_cast<u32>(mYpos));
+#endif
         // u32: converts with the Fix16(u32) constructor, whose out-of-line copy is 0x4926F0
         u32 sprite_w = get_user_sprite_width(11);
         if (mTextWidth > static_cast<s32>(sprite_w * 2 - 10))
@@ -2611,7 +2696,7 @@ void Hud_CarName::DrawCarName()
             DrawFigureScaled(sprite_types_enum::user_6,
                              13,
                              320 + sprite_w,
-                             static_cast<u32>(mYpos),
+                             banner_y,
                              kAngZero_706610,
                              palette_types_enum::sprites_2,
                              0,
@@ -2620,7 +2705,7 @@ void Hud_CarName::DrawCarName()
             DrawFigureScaled(sprite_types_enum::user_6,
                              12,
                              320,
-                             static_cast<u32>(mYpos),
+                             banner_y,
                              kAngZero_706610,
                              palette_types_enum::sprites_2,
                              0,
@@ -2629,7 +2714,7 @@ void Hud_CarName::DrawCarName()
             DrawFigureScaled(sprite_types_enum::user_6,
                              11,
                              320 - sprite_w,
-                             static_cast<u32>(mYpos),
+                             banner_y,
                              kAngZero_706610,
                              palette_types_enum::sprites_2,
                              0,
@@ -2641,7 +2726,7 @@ void Hud_CarName::DrawCarName()
             DrawFigureScaled(sprite_types_enum::user_6,
                              11,
                              320 - (static_cast<s32>(sprite_w) / 2),
-                             static_cast<u32>(mYpos),
+                             banner_y,
                              kAngZero_706610,
                              palette_types_enum::sprites_2,
                              0,
@@ -2650,7 +2735,7 @@ void Hud_CarName::DrawCarName()
             DrawFigureScaled(sprite_types_enum::user_6,
                              13,
                              320 + (static_cast<s32>(sprite_w) / 2),
-                             static_cast<u32>(mYpos),
+                             banner_y,
                              kAngZero_706610,
                              palette_types_enum::sprites_2,
                              0,
@@ -2658,7 +2743,11 @@ void Hud_CarName::DrawCarName()
                              0);
         }
 
+#if defined(GTA2_PORT)
+        DrawStringScaled(mCarName, ((640 - mTextWidth) / 2), ((bottomActive ? draw_y : mYpos) - GetLineSpacingFromFontType(sCarNameFont) / 2), sCarNameFont);
+#else
         DrawStringScaled(mCarName, ((640 - mTextWidth) / 2), (mYpos - GetLineSpacingFromFontType(sCarNameFont) / 2), sCarNameFont);
+#endif
     }
 }
 
