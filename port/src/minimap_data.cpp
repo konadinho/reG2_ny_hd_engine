@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 // What the minimap and the MAP show, read from the level: the map's picture from its blocks and lid tiles, the pins,
 // the gangs' territories and colours, the districts' names, and the waypoint.
 #include "minimap.hpp"
@@ -19,9 +20,11 @@
 #include "gtx_0x106C.hpp"
 #include "map_0x370.hpp"
 #include "png.hpp"
+#include "registry.hpp"
 #include "sprite.hpp"
 #include "winmain.hpp"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <algorithm>
 #include <array>
@@ -152,19 +155,22 @@ const unsigned char kButton2x[] = {
 struct Art
 {
     template <size_t N1, size_t N2>
-    Art(Slot slot, const unsigned char (&png1x)[N1], const unsigned char (&png2x)[N2]) : mSlot(slot), mPng{png1x, png2x}, mSize{N1, N2}
+    Art(Slot slot, const unsigned char (&png1x)[N1], const unsigned char (&png2x)[N2], const char* name1x = nullptr,
+        const char* name2x = nullptr)
+        : mSlot(slot), mPng{png1x, png2x}, mSize{N1, N2}, mOverrideName{name1x, name2x}
     {
     }
     Slot mSlot;
     const unsigned char* mPng[2];
     size_t mSize[2];
+    const char* mOverrideName[2];
 };
 const Art kArt[] = {
-    {kScannerFrameSlot, kScannerFrame1x, kScannerFrame2x},
-    {kScannerGlassSlot, kScannerGlass1x, kScannerGlass2x},
-    {kScannerLampGangSlot, kScannerLampGang1x, kScannerLampGang2x},
-    {kScannerLampHostileSlot, kScannerLampHostile1x, kScannerLampHostile2x},
-    {kRadarFrameSlot, kRadarFrame1x, kRadarFrame2x},
+    {kScannerFrameSlot, kScannerFrame1x, kScannerFrame2x, "scanner_frame_1x.png", "scanner_frame_2x.png"},
+    {kScannerGlassSlot, kScannerGlass1x, kScannerGlass2x, "scanner_glass_1x.png", "scanner_glass_2x.png"},
+    {kScannerLampGangSlot, kScannerLampGang1x, kScannerLampGang2x, "scanner_lamp_gang_1x.png", "scanner_lamp_gang_2x.png"},
+    {kScannerLampHostileSlot, kScannerLampHostile1x, kScannerLampHostile2x, "scanner_lamp_hostile_1x.png", "scanner_lamp_hostile_2x.png"},
+    {kRadarFrameSlot, kRadarFrame1x, kRadarFrame2x, "radar_frame_1x.png", "radar_frame_2x.png"},
     {kArrowSlot, kArrow1x, kArrow2x},
     {kGreyBlipSlot, kBlip1x, kBlip2x},
     {kSaveSlot, kSave1x, kSave2x},
@@ -733,12 +739,37 @@ bool Load()
     }
     sLoaded = true;
     sLoadedOk = true;
+    const bool customMinimap = gRegistry.Get_Screen_Setting("port_minimap_custom", 0) != 0;
     for (const Art& art : kArt)
     {
         for (s32 s = 0; s < 2; s++)
         {
             Picture& p = sPictures[art.mSlot][s];
-            sLoadedOk &= PortPng::Decode(art.mPng[s], art.mSize[s], &p.mPixels, &p.mWidth, &p.mHeight);
+            bool loaded = false;
+            if (customMinimap && art.mOverrideName[s])
+            {
+                char path[256];
+                snprintf(path, sizeof(path), "data/frontend/minimap/%s", art.mOverrideName[s]);
+                if (FILE* f = fopen(path, "rb"))
+                {
+                    fseek(f, 0, SEEK_END);
+                    const long sz = ftell(f);
+                    fseek(f, 0, SEEK_SET);
+                    if (sz > 0 && sz < (16 << 20))
+                    {
+                        std::vector<u8> buf((size_t)sz);
+                        if (fread(buf.data(), 1, (size_t)sz, f) == (size_t)sz)
+                        {
+                            loaded = PortPng::Decode(buf.data(), buf.size(), &p.mPixels, &p.mWidth, &p.mHeight);
+                        }
+                    }
+                    fclose(f);
+                }
+            }
+            if (!loaded)
+            {
+                sLoadedOk &= PortPng::Decode(art.mPng[s], art.mSize[s], &p.mPixels, &p.mWidth, &p.mHeight);
+            }
         }
     }
     // The blip grey: the red dome's shading, its brightest texel white, to take the targets' colour.
