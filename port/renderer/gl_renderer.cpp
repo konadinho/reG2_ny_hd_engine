@@ -154,6 +154,12 @@ const char* kSceneFS =
     "uniform float uNight;\n"
     "uniform sampler2D uGloss;\n"
     "uniform int uHasGloss;\n"
+    "uniform sampler2D uNormal;\n"
+    "uniform int uHasNormal;\n"
+    "uniform sampler2D uDayEnv;\n"
+    "uniform int uHasDayEnv;\n"
+    "uniform int uDayReflections;\n"
+    "uniform int uSpriteSpecular;\n"
     "layout(location = 0) out vec4 oColor;\n"
     "layout(location = 1) out vec4 oBloom;\n"
     "layout(location = 2) out vec4 oShadow;\n"
@@ -196,7 +202,7 @@ const char* kSceneFS =
     "                w_l = beam;\n"
     "            }\n"
     "            else if (att > 0.0) { acc += uLightCol[i].rgb * att * below; w_l = att * below; }\n"
-    "            if (uHasGloss != 0 && gGloss.r > 0.01 && w_l > 0.0)\n"
+    "            if (uSpriteSpecular != 0 && uHasGloss != 0 && gGloss.r > 0.01 && w_l > 0.0)\n"
     "            {\n"
     "                float len2 = max(dot(d, d), 1e-4);\n"
     "                vec3 L = -d * inversesqrt(len2);\n"
@@ -316,15 +322,48 @@ const char* kSceneFS =
     "        emissive = e.rgb * e.a * uNight * t.a;\n"
     "        oColor.rgb = min(oColor.rgb + emissive, vec3(1.0));\n"
     "    }\n"
+    "    float dayShare = clamp(1.0 - uNight, 0.0, 1.0);\n"
+    "    bool dayReflActive = (uDayReflections != 0 && uHasDayEnv != 0 && uHasNormal != 0 && uAdditive == 0 && dayShare > 0.001);\n"
     "    vec3 specGlow = vec3(0.0);\n"
-    "    if (uHasGloss != 0 && gGloss.r > 0.01)\n"
+    "    if (uSpriteSpecular != 0 && uHasGloss != 0 && gGloss.r > 0.01)\n"
     "    {\n"
     "        float fresnel = pow(1.0 - clamp(gNorm.z, 0.0, 1.0), 1.35);\n"
     "        float skyGrad = clamp(0.42 + 0.58 * (-gNorm.y * 0.65 + gNorm.x * 0.35), 0.0, 1.0);\n"
     "        float glassMask = smoothstep(0.58, 0.95, gGloss.r);\n"
-    "        vec3 skyTint = (uAmbient / 255.0) * gGloss.r * (0.04 + 0.38 * fresnel * skyGrad + 0.24 * glassMask * skyGrad) * t.a;\n"
+    "        float nightTintShare = dayReflActive ? (1.0 - dayShare) : 1.0;\n"
+    "        vec3 skyTint = (uAmbient / 255.0) * gGloss.r * (0.04 + 0.38 * fresnel * skyGrad + 0.24 * glassMask * skyGrad) * t.a * nightTintShare;\n"
     "        specGlow = gSpec * t.a;\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
+    "    }\n"
+    "    if (dayReflActive)\n"
+    "    {\n"
+    "        vec4 nSample = texture(uNormal, uv);\n"
+    "        float nCov = nSample.a;\n"
+    "        float glossW = (uHasGloss != 0) ? gGloss.r : (nCov * 0.72);\n"
+    "        float detN = uvDx.x * uvDy.y - uvDx.y * uvDy.x;\n"
+    "        if (nCov > 0.05 && glossW > 0.01 && abs(detN) > 1e-10)\n"
+    "        {\n"
+    "            vec2 tU = normalize((worldDx.xy * uvDy.y - worldDy.xy * uvDx.y) / detN);\n"
+    "            vec2 tV = normalize((-worldDx.xy * uvDy.x + worldDy.xy * uvDx.x) / detN);\n"
+    "            vec2 nxy = (nSample.xy - vec2(128.0 / 255.0)) * (255.0 / 127.0);\n"
+    "            float nz = max((nSample.z - 128.0 / 255.0) * (255.0 / 127.0), 0.05);\n"
+    "            vec3 worldN = normalize(vec3(tU * nxy.x + tV * nxy.y, nz));\n"
+    "            vec3 refl = reflect(vec3(0.0, 0.0, -1.0), worldN);\n"
+    "            float az = (abs(refl.x) + abs(refl.y) > 1e-5) ? atan(refl.y, refl.x) : 0.0;\n"
+    "            float envU = az * 0.15915494 + 0.5 + vWorld.x * 0.065 + vWorld.y * 0.045;\n"
+    "            float envV = 0.5 - asin(clamp(refl.z, -0.9999, 0.9999)) * 0.31830989;\n"
+    "            vec3 envCol = textureLod(uDayEnv, vec2(envU, envV), 0.60).rgb;\n"
+    "            float fresnel = 0.52 + 0.48 * pow(1.0 - clamp(worldN.z, 0.0, 1.0), 1.25);\n"
+    "            float glass = smoothstep(0.58, 0.95, glossW);\n"
+    "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * dayShare * nCov, 0.0, 0.72);\n"
+    "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * dayShare * nCov * t.a;\n"
+    "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
+    "            float headroom = max(0.95 - basePeak, 0.0);\n"
+    "            vec3 mixed = mix(oColor.rgb, envCol, mixW);\n"
+    "            vec3 sheen = min(envCol * sheenStr, vec3(headroom * 0.75));\n"
+    "            vec3 cap = max(oColor.rgb, vec3(0.95));\n"
+    "            oColor.rgb = min(mixed + sheen, cap);\n"
+    "        }\n"
     "    }\n"
     "    oShadow = vec4(0.0, 0.0, 0.0, oColor.a);\n"
     // With a shadow mask, additive draws blend with (1, 1 - alpha): no alpha keeps them additive, and the
@@ -450,6 +489,8 @@ const s32 kLightCellUnit = 5;
 const s32 kLightIndexUnit = 6;
 const s32 kEmissiveUnit = 7;
 const s32 kGlossUnit = 8;
+const s32 kNormalUnit = 9;
+const s32 kDayEnvUnit = 10;
 const s32 kLightIndexWidth = 1024;
 const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
 const GLenum kTextureMaxAnisotropy = 0x84FE;
@@ -700,8 +741,16 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         mUniNight = gl.glGetUniformLocation(mProgram, "uNight");
         mUniGloss = gl.glGetUniformLocation(mProgram, "uGloss");
         mUniHasGloss = gl.glGetUniformLocation(mProgram, "uHasGloss");
+        mUniNormal = gl.glGetUniformLocation(mProgram, "uNormal");
+        mUniHasNormal = gl.glGetUniformLocation(mProgram, "uHasNormal");
+        mUniDayEnv = gl.glGetUniformLocation(mProgram, "uDayEnv");
+        mUniHasDayEnv = gl.glGetUniformLocation(mProgram, "uHasDayEnv");
+        mUniDayReflections = gl.glGetUniformLocation(mProgram, "uDayReflections");
+        mUniSpriteSpecular = gl.glGetUniformLocation(mProgram, "uSpriteSpecular");
         gl.glUniform1i(mUniEmissive, kEmissiveUnit);
         gl.glUniform1i(mUniGloss, kGlossUnit);
+        gl.glUniform1i(mUniNormal, kNormalUnit);
+        gl.glUniform1i(mUniDayEnv, kDayEnvUnit);
     }
     GLuint posts[4] = {mPresentProgram, mDownProgram, mBlurProgram, mComposeProgram};
     for (int i = 0; i < 4; i++)
@@ -758,6 +807,11 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
     gl.glSamplerParameteri(mSamplerMip, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     gl.glSamplerParameteri(mSamplerMip, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     gl.glSamplerParameteri(mSamplerMip, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl.glGenSamplers(1, &mDayEnvSampler);
+    gl.glSamplerParameteri(mDayEnvSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    gl.glSamplerParameteri(mDayEnvSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl.glSamplerParameteri(mDayEnvSampler, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    gl.glSamplerParameteri(mDayEnvSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     GLint numExtensions = 0;
     gl.glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);
     for (GLint i = 0; i < numExtensions; i++)
@@ -844,6 +898,15 @@ void GLRenderer::Shutdown()
     gl.glDeleteRenderbuffers(3, mMsColour);
     gl.glDeleteFramebuffers(2, mBlitFbo);
     gl.glDeleteSamplers(1, &mSamplerMip);
+    gl.glDeleteSamplers(1, &mDayEnvSampler);
+    if (mDayEnvId)
+    {
+        gl.glDeleteTextures(1, &mDayEnvId);
+        mDayEnvId = 0;
+        mDayEnvW = mDayEnvH = 0;
+        mDayEnvLevels = 1;
+    }
+    mDayEnvSampler = 0;
     gl.glDeleteTextures(1, &mWhiteTex);
     gl.glDeleteTextures(1, &mOccTex);
     gl.glDeleteTextures(2, mAoTex);
@@ -1293,7 +1356,7 @@ void GLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32*
 
 void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
 {
-    if (!mReady || !pTex || (slot != 0 && slot != 1))
+    if (!mReady || !pTex || (slot < 0 || slot > 2))
     {
         return;
     }
@@ -1301,10 +1364,10 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
     {
         Flush();
     }
-    GLuint* pId = (slot == 0) ? &pTex->mEmissiveId : &pTex->mGlossId;
-    s32* pW = (slot == 0) ? &pTex->mEmissiveW : &pTex->mGlossW;
-    s32* pH = (slot == 0) ? &pTex->mEmissiveH : &pTex->mGlossH;
-    s32* pLevels = (slot == 0) ? &pTex->mEmissiveLevels : &pTex->mGlossLevels;
+    GLuint* pId = (slot == 0) ? &pTex->mEmissiveId : (slot == 1) ? &pTex->mGlossId : &pTex->mNormalId;
+    s32* pW = (slot == 0) ? &pTex->mEmissiveW : (slot == 1) ? &pTex->mGlossW : &pTex->mNormalW;
+    s32* pH = (slot == 0) ? &pTex->mEmissiveH : (slot == 1) ? &pTex->mGlossH : &pTex->mNormalH;
+    s32* pLevels = (slot == 0) ? &pTex->mEmissiveLevels : (slot == 1) ? &pTex->mGlossLevels : &pTex->mNormalLevels;
     if (!pRgba || width <= 0 || height <= 0)
     {
         if (*pId)
@@ -1317,6 +1380,60 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
         return;
     }
     UploadTexture2D(pId, pW, pH, pLevels, width, height, pRgba, mipmaps);
+    gl.glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void GLRenderer::UploadEnvMap(s32 width, s32 height, const u32* pRgba)
+{
+    if (!mReady)
+    {
+        return;
+    }
+    Flush();
+    if (!pRgba || width <= 0 || height <= 0)
+    {
+        if (mDayEnvId)
+        {
+            gl.glDeleteTextures(1, &mDayEnvId);
+            mDayEnvId = 0;
+            mDayEnvW = mDayEnvH = 0;
+            mDayEnvLevels = 1;
+        }
+        return;
+    }
+    if (!mDayEnvId)
+    {
+        gl.glGenTextures(1, &mDayEnvId);
+    }
+    mUploads++;
+    gl.glBindTexture(GL_TEXTURE_2D, mDayEnvId);
+    if (mDayEnvW != width || mDayEnvH != height)
+    {
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pRgba);
+        mDayEnvW = width;
+        mDayEnvH = height;
+    }
+    else
+    {
+        gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pRgba);
+    }
+    mMipBuffer.resize((size_t)width * height / 2 + width + height + 8);
+    const u32* pSrc = pRgba;
+    u32* pDst = &mMipBuffer[0];
+    s32 levels = 1;
+    for (s32 w = width, h = height; w > 1 || h > 1; levels++)
+    {
+        const s32 dw = w > 1 ? w / 2 : 1;
+        const s32 dh = h > 1 ? h / 2 : 1;
+        Downsample(pSrc, w, h, pDst, dw, dh, false);
+        gl.glTexImage2D(GL_TEXTURE_2D, levels, GL_RGBA8, dw, dh, 0, GL_RGBA, GL_UNSIGNED_BYTE, pDst);
+        pSrc = pDst;
+        pDst += (size_t)dw * dh;
+        w = dw;
+        h = dh;
+    }
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
+    mDayEnvLevels = levels;
     gl.glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -1342,6 +1459,10 @@ void GLRenderer::FreeTexture(RTexture* pTex)
     if (mReady && pTex->mGlossId)
     {
         gl.glDeleteTextures(1, &pTex->mGlossId);
+    }
+    if (mReady && pTex->mNormalId)
+    {
+        gl.glDeleteTextures(1, &pTex->mNormalId);
     }
 #if defined(GTA2GL_KEEP_TEXTURES)
     mTextures.erase(pTex);
@@ -1646,6 +1767,8 @@ void GLRenderer::ApplyState(u32 state)
         gl.glUniform1i(mUniAoDebug, sAoDebug && atoi(sAoDebug) ? 1 : 0);
         gl.glUniform3f(mUniAoGrid, (f32)mAoGrid[0], (f32)mAoGrid[1], (f32)mAoGrid[2]);
         gl.glUniform1f(mUniNight, mNight);
+        gl.glUniform1i(mUniDayReflections, mOptions.mDayReflections ? 1 : 0);
+        gl.glUniform1i(mUniSpriteSpecular, mOptions.mSpriteSpecular ? 1 : 0);
     }
     gl.glBindSampler(0, (state & kStateMipmap) ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
     if (state & RS_PIXEL_EXACT)
@@ -1696,7 +1819,7 @@ void GLRenderer::Flush()
         mBatch.clear();
         return;
     }
-    const int scene = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive || mOptions.mSpriteSpecular) ? 1 : 0;
+    const int scene = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive || mOptions.mSpriteSpecular || mOptions.mDayReflections) ? 1 : 0;
     if (scene != mActiveScene)
     {
         mActiveScene = scene;
@@ -1745,7 +1868,7 @@ void GLRenderer::Flush()
             gl.glBindSampler(kEmissiveUnit, emMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
             gl.glActiveTexture(GL_TEXTURE0);
         }
-        const GLuint glId = (mOptions.mSpriteSpecular && mBatchTex) ? mBatchTex->mGlossId : 0;
+        const GLuint glId = ((mOptions.mSpriteSpecular || mOptions.mDayReflections) && mBatchTex) ? mBatchTex->mGlossId : 0;
         gl.glUniform1i(mUniHasGloss, glId ? 1 : 0);
         if (glId)
         {
@@ -1754,6 +1877,26 @@ void GLRenderer::Flush()
             const bool glMip = mOptions.Mipmaps() && mBatchTex->mGlossLevels > 1 &&
                                (state & (RS_FILTER_LINEAR | RS_PIXEL_EXACT)) == RS_FILTER_LINEAR;
             gl.glBindSampler(kGlossUnit, glMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
+            gl.glActiveTexture(GL_TEXTURE0);
+        }
+        const GLuint normId = (mOptions.mDayReflections && mBatchTex) ? mBatchTex->mNormalId : 0;
+        gl.glUniform1i(mUniHasNormal, normId ? 1 : 0);
+        if (normId)
+        {
+            gl.glActiveTexture(GL_TEXTURE0 + kNormalUnit);
+            gl.glBindTexture(GL_TEXTURE_2D, normId);
+            const bool normMip = mOptions.Mipmaps() && mBatchTex->mNormalLevels > 1 &&
+                                 (state & (RS_FILTER_LINEAR | RS_PIXEL_EXACT)) == RS_FILTER_LINEAR;
+            gl.glBindSampler(kNormalUnit, normMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
+            gl.glActiveTexture(GL_TEXTURE0);
+        }
+        const GLuint envId = (mOptions.mDayReflections && normId) ? mDayEnvId : 0;
+        gl.glUniform1i(mUniHasDayEnv, envId ? 1 : 0);
+        if (envId)
+        {
+            gl.glActiveTexture(GL_TEXTURE0 + kDayEnvUnit);
+            gl.glBindTexture(GL_TEXTURE_2D, envId);
+            gl.glBindSampler(kDayEnvUnit, mDayEnvSampler);
             gl.glActiveTexture(GL_TEXTURE0);
         }
     }

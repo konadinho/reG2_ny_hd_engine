@@ -32,6 +32,7 @@ struct RenderOptions
     bool mSoftShadows = false;      // sprite shadows with soft edges, overlaps darkened once
     bool mEmissive = false;         // emissive masks on texture unit 7 lit by night factor (P5)
     bool mSpriteSpecular = false;   // per-sprite gloss masks on unit 8 + specular & sky sheen (P6)
+    bool mDayReflections = false;   // daytime equirectangular car reflections via _n.png + env/day.png (P14)
     u32 mGeneration = 0;            // bumped on every change
     bool Mipmaps() const { return mTextureFilter == 1 || mTextureFilter == 2; }
 };
@@ -89,6 +90,7 @@ class IRenderer
     virtual RTexture* CreateTexture() = 0;
     virtual void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps) = 0;
     virtual void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps) = 0;
+    virtual void UploadEnvMap(s32 width, s32 height, const u32* pRgba) { (void)width; (void)height; (void)pRgba; }
     virtual void FreeTexture(RTexture* pTex) = 0;
 
     virtual void BeginScene() = 0;

@@ -240,6 +240,8 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
 bool gHiresTextures = false;
 bool gEmissive = false;
 bool gSpriteSpecular = false;
+bool gDayReflections = false;
+bool gDayEnvAttempted = false;
 bool gPedInbetweens = false;
 s32 gDrawSubFrame = 0;
 struct HiresSpriteMeta
@@ -352,6 +354,197 @@ void MirrorHorizRgba(std::vector<u32>& px, s32 w, s32 h)
     }
 }
 
+struct PedZoneRgb
+{
+    f32 luma;
+    f32 r;
+    f32 g;
+    f32 b;
+};
+
+// Re-colour full-24-bit pedestrian sprites independently per garment/anatomical zone
+// (zones PNG: R = zone id 1..10, G = tint blend weight 0..255) while preserving untouched
+// full-colour accents (boots, belts, holsters, radios, silver badge, white soles, collars).
+bool TryApplyHiresPedZones(const std::string& style, const HiresSpriteMeta& meta, const PalEntry* pPal, std::vector<u32>& pixels, s32 hdW, s32 hdH, s32 subFrame)
+{
+    std::vector<u32> zoneMap;
+    s32 zw = 0, zh = 0;
+    bool loaded = false;
+    if (subFrame > 0)
+    {
+        char subZonePath[256];
+        snprintf(subZonePath, sizeof(subZonePath), "data/hires/%s/sprite_%04u_s%d_zones.png", style.c_str(), (unsigned)meta.mIdx, subFrame);
+        loaded = LoadPngRgba(subZonePath, &zoneMap, &zw, &zh);
+    }
+    if (!loaded)
+    {
+        char zonePath[256];
+        snprintf(zonePath, sizeof(zonePath), "data/hires/%s/sprite_%04u_zones.png", style.c_str(), (unsigned)meta.mIdx);
+        loaded = LoadPngRgba(zonePath, &zoneMap, &zw, &zh);
+    }
+    if (!loaded || zw != hdW || zh != hdH)
+    {
+        return false;
+    }
+
+    static const u8 kZ1[] = { 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94, 95 };
+    static const u8 kZ2[] = { 224, 225, 226, 227, 228, 229, 230, 231, 232 };
+    static const u8 kZ3[] = { 206, 207, 208, 209, 210, 211, 212 };
+    static const u8 kZ4[] = { 215, 216, 217, 218, 219, 220, 221, 222, 223 };
+    static const u8 kZ5[] = { 224, 225, 226, 227, 228, 229, 230, 231, 232 };
+    static const u8 kZ6[] = { 101, 102, 112, 117, 118, 119, 140, 144, 157, 161, 169 };
+    static const u8 kZ7[] = { 101, 102, 112, 117, 118, 119, 140, 144, 157, 161, 169 };
+    static const u8 kZ8[] = { 240, 241, 242, 243, 244, 245, 246, 247, 248, 249 };
+    static const u8 kZ9[] = { 176, 177, 178, 179, 180, 181, 182 };
+    static const u8 kZ10[] = { 192, 193, 194, 195, 196, 197, 198 };
+
+    struct ZoneIndices
+    {
+        const u8* pIdx;
+        s32 count;
+        f32 outLo;
+        f32 outHi;
+    };
+    static const ZoneIndices kTable[11] = {
+        { 0, 0, 0.0f, 1.0f },
+        { kZ1, (s32)sizeof(kZ1), 0.14f, 0.94f },
+        { kZ2, (s32)sizeof(kZ2), 0.16f, 0.92f },
+        { kZ3, (s32)sizeof(kZ3), 0.14f, 0.90f },
+        { kZ4, (s32)sizeof(kZ4), 0.14f, 0.90f },
+        { kZ5, (s32)sizeof(kZ5), 0.18f, 0.95f },
+        { kZ6, (s32)sizeof(kZ6), 0.20f, 0.94f },
+        { kZ7, (s32)sizeof(kZ7), 0.18f, 0.95f },
+        { kZ8, (s32)sizeof(kZ8), 0.22f, 0.95f },
+        { kZ9, (s32)sizeof(kZ9), 0.20f, 0.92f },
+        { kZ10, (s32)sizeof(kZ10), 0.14f, 0.88f },
+    };
+
+    const size_t nPx = (size_t)hdW * hdH;
+    std::vector<f32> zoneLums[11];
+    for (size_t i = 0; i < nPx; i++)
+    {
+        const u32 px = pixels[i];
+        if ((px >> 24) < 16)
+        {
+            continue;
+        }
+        const u32 zm = zoneMap[i];
+        const u32 z = zm & 0xFFu;
+        const u32 w8 = (zm >> 8) & 0xFFu;
+        if (z == 0 || z > 10 || w8 == 0)
+        {
+            continue;
+        }
+        const f32 r = (f32)(px & 0xFFu), g = (f32)((px >> 8) & 0xFFu), b = (f32)((px >> 16) & 0xFFu);
+        zoneLums[z].push_back((0.299f * r + 0.587f * g + 0.114f * b) / 255.0f);
+    }
+
+    std::vector<PedZoneRgb> ramps[11];
+    f32 vLo[11] = {}, vHi[11] = {};
+    bool skipZone[11] = {};
+    for (s32 z = 1; z <= 10; z++)
+    {
+        if (zoneLums[z].empty())
+        {
+            skipZone[z] = true;
+            continue;
+        }
+        std::sort(zoneLums[z].begin(), zoneLums[z].end());
+        const size_t n = zoneLums[z].size();
+        vLo[z] = zoneLums[z][(size_t)(0.08 * (n - 1))];
+        vHi[z] = zoneLums[z][(size_t)(0.92 * (n - 1))];
+        if (vHi[z] - vLo[z] < 0.06f)
+        {
+            vHi[z] = vLo[z] + 0.06f;
+        }
+
+        const ZoneIndices& zi = kTable[z];
+        ramps[z].reserve(zi.count);
+        for (s32 k = 0; k < zi.count; k++)
+        {
+            const u32 c = pPal->mRaw[zi.pIdx[k]];
+            const f32 pr = (f32)((c >> 16) & 0xFFu);
+            const f32 pg = (f32)((c >> 8) & 0xFFu);
+            const f32 pb = (f32)(c & 0xFFu);
+            const f32 pl = (0.299f * pr + 0.587f * pg + 0.114f * pb) / 255.0f;
+            ramps[z].push_back({ pl, pr, pg, pb });
+        }
+        std::sort(ramps[z].begin(), ramps[z].end(), [](const PedZoneRgb& a, const PedZoneRgb& b) {
+            return a.luma < b.luma;
+        });
+
+        const PedZoneRgb& mid = ramps[z][ramps[z].size() / 2];
+        // Skip neon-green placeholder entries in unused CIV base slots.
+        if (z == 2 && mid.r < 50.0f && mid.g > 145.0f && mid.b < 50.0f)
+        {
+            skipZone[z] = true;
+            continue;
+        }
+        // Keep natural Nano Banana photography skin & brown hair untouched when the remap matches GTA2's default peach/brown.
+        if (z == 9)
+        {
+            const f32 dr = mid.r - 186.0f, dg = mid.g - 118.0f, db = mid.b - 73.0f;
+            if (dr * dr + dg * dg + db * db < 28.0f * 28.0f)
+            {
+                skipZone[z] = true;
+            }
+        }
+        else if (z == 10)
+        {
+            const f32 dr = mid.r - 82.0f, dg = mid.g - 48.0f, db = mid.b - 24.0f;
+            if (dr * dr + dg * dg + db * db < 36.0f * 36.0f)
+            {
+                skipZone[z] = true;
+            }
+        }
+    }
+
+    for (size_t i = 0; i < nPx; i++)
+    {
+        const u32 px = pixels[i];
+        if ((px >> 24) < 16)
+        {
+            continue;
+        }
+        const u32 zm = zoneMap[i];
+        const u32 z = zm & 0xFFu;
+        const f32 m = ((zm >> 8) & 0xFFu) / 255.0f;
+        if (z == 0 || z > 10 || skipZone[z] || m <= 0.0f || ramps[z].empty())
+        {
+            continue;
+        }
+
+        const f32 r = (f32)(px & 0xFFu), g = (f32)((px >> 8) & 0xFFu), b = (f32)((px >> 16) & 0xFFu);
+        const f32 srcL = (0.299f * r + 0.587f * g + 0.114f * b) / 255.0f;
+        f32 u = (srcL - vLo[z]) / (vHi[z] - vLo[z]);
+        if (u < 0.0f) u = 0.0f;
+        if (u > 1.0f) u = 1.0f;
+        const ZoneIndices& zi = kTable[z];
+        const f32 uMapped = zi.outLo + u * (zi.outHi - zi.outLo);
+
+        const auto& ramp = ramps[z];
+        const f32 pos = uMapped * (f32)(ramp.size() - 1);
+        const s32 i0 = (s32)pos;
+        const s32 i1 = i0 + 1 < (s32)ramp.size() ? i0 + 1 : i0;
+        const f32 frac = pos - (f32)i0;
+        f32 tr = ramp[i0].r + (ramp[i1].r - ramp[i0].r) * frac;
+        f32 tg = ramp[i0].g + (ramp[i1].g - ramp[i0].g) * frac;
+        f32 tb = ramp[i0].b + (ramp[i1].b - ramp[i0].b) * frac;
+
+        // Preserve subtle bright specular sheen on clothing folds so fabric stays crisp at 4x.
+        const f32 spec = srcL > 0.78f ? (srcL - 0.78f) * 60.0f : 0.0f;
+        tr = tr + spec < 255.0f ? tr + spec : 255.0f;
+        tg = tg + spec < 255.0f ? tg + spec : 255.0f;
+        tb = tb + spec < 255.0f ? tb + spec : 255.0f;
+
+        const u32 or_ = (u32)(r * (1.0f - m) + tr * m + 0.5f);
+        const u32 og_ = (u32)(g * (1.0f - m) + tg * m + 0.5f);
+        const u32 ob_ = (u32)(b * (1.0f - m) + tb * m + 0.5f);
+        pixels[i] = (px & 0xFF000000u) | (or_ & 0xFFu) | ((og_ & 0xFFu) << 8) | ((ob_ & 0xFFu) << 16);
+    }
+    return true;
+}
+
 void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, s32 palId, std::vector<u32>& pixels, s32 hdW, s32 hdH, u32 deltaMask = 0, s32 subFrame = 0)
 {
     if (palId < 0 || palId >= 16384 || !meta.mData || meta.mW == 0 || meta.mH == 0)
@@ -360,6 +553,10 @@ void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, 
     }
     const PalEntry* pPal = gPals[palId];
     if (!pPal)
+    {
+        return;
+    }
+    if (deltaMask == 0 && TryApplyHiresPedZones(style, meta, pPal, pixels, hdW, hdH, subFrame))
     {
         return;
     }
@@ -795,6 +992,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 gRenderer->UploadTexture(pData->mSubTex[variant][sIdx], hdW, hdH, &hdPixels[0], mip);
                 gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 0, 0, 0, 0, RMIP_NONE);
                 gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 1, 0, 0, 0, RMIP_NONE);
+                gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 2, 0, 0, 0, RMIP_NONE);
             }
             else
             {
@@ -831,6 +1029,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             gRenderer->UploadTexture(pData->mTex[variant], w, h, &pData->mPixels[0], RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 2, 0, 0, 0, RMIP_NONE);
         }
         else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem, &dmgMask))
         {
@@ -854,7 +1053,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             }
             bool hasGloss = false;
-            if (gSpriteSpecular && !sidecarStem.empty())
+            if ((gSpriteSpecular || gDayReflections) && !sidecarStem.empty())
             {
                 std::string glPath = sidecarStem + "_gloss.png";
                 std::vector<u32> glPx;
@@ -884,12 +1083,44 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             {
                 gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
             }
+            bool hasNormal = false;
+            if (gDayReflections && !sidecarStem.empty())
+            {
+                std::string nPath = sidecarStem + "_n.png";
+                std::vector<u32> nPx;
+                s32 nW = 0, nH = 0;
+                if (LoadPngRgba(nPath.c_str(), &nPx, &nW, &nH))
+                {
+                    for (u32 bit = 0; bit < 5; bit++)
+                    {
+                        if (!(dmgMask & (1u << bit)))
+                        {
+                            continue;
+                        }
+                        char dnPath[256];
+                        snprintf(dnPath, sizeof(dnPath), "%s_d%u_n.png", sidecarStem.c_str(), bit);
+                        std::vector<u32> dnPx;
+                        s32 dw = 0, dh = 0;
+                        if (LoadPngRgba(dnPath, &dnPx, &dw, &dh) && dw == nW && dh == nH)
+                        {
+                            BlendOverRgba(nPx, dnPx);
+                        }
+                    }
+                    gRenderer->UploadSidecar(pData->mTex[variant], 2, nW, nH, &nPx[0], mip);
+                    hasNormal = true;
+                }
+            }
+            if (!hasNormal)
+            {
+                gRenderer->UploadSidecar(pData->mTex[variant], 2, 0, 0, 0, RMIP_NONE);
+            }
         }
         else if (pTexture->field_14_original_pixel_data_ptr && pTexture->field_18_pPaltData && w > 0 && h > 0)
         {
             pData->mHires = false;
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 2, 0, 0, 0, RMIP_NONE);
             const u32* pal = ((const PalEntry*)pTexture->field_18_pPaltData)->mRgba[variant];
             const s32 slot = SlotSize(w, h);
             gConvertBuffer.assign((size_t)slot * slot, 0);
@@ -963,6 +1194,27 @@ void SyncOptions()
     {
         gSpriteSpecular = spec;
         gTextureEpoch++;
+    }
+    const bool dayRefl = gRenderer->Options().mDayReflections;
+    if (dayRefl != gDayReflections)
+    {
+        gDayReflections = dayRefl;
+        gDayEnvAttempted = false;
+        gTextureEpoch++;
+        if (!gDayReflections)
+        {
+            gRenderer->UploadEnvMap(0, 0, 0);
+        }
+    }
+    if (gDayReflections && !gDayEnvAttempted)
+    {
+        gDayEnvAttempted = true;
+        std::vector<u32> envPx;
+        s32 ew = 0, eh = 0;
+        if (LoadPngRgba("data/hires/env/day.png", &envPx, &ew, &eh))
+        {
+            gRenderer->UploadEnvMap(ew, eh, &envPx[0]);
+        }
     }
     const bool trueColour = gRenderer->Options().mTrueColour;
     if (trueColour != gTrueColour)
@@ -1545,6 +1797,7 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
     gRenderer = pHeader->mRenderer;
     gFlipCounter = pHeader->mFlipCounter;
     gAoResend = gpAoCells != NULL;
+    gDayEnvAttempted = false;
     gCmd.Init("gl");
     return 1;
 }
@@ -1553,6 +1806,7 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
 void port_GbhContextRestored()
 {
     gAoResend = gpAoCells != NULL;
+    gDayEnvAttempted = false;
 }
 
 GBH_EXPORT void GTA2_CC gbh_CloseDLL()

@@ -28,6 +28,10 @@ struct RTexture
     s32 mGlossW;
     s32 mGlossH;
     s32 mGlossLevels;
+    GLuint mNormalId;
+    s32 mNormalW;
+    s32 mNormalH;
+    s32 mNormalLevels;
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::vector<u32> mCopy; // the last upload
     RMipmaps mMipmaps;
@@ -98,6 +102,7 @@ class GLRenderer : public IRenderer
     RTexture* CreateTexture();
     void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
     void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
+    void UploadEnvMap(s32 width, s32 height, const u32* pRgba);
     void FreeTexture(RTexture* pTex);
     void BeginScene();
     void EndScene();
@@ -191,6 +196,17 @@ class GLRenderer : public IRenderer
     GLint mUniNight = -1;
     GLint mUniGloss = -1;
     GLint mUniHasGloss = -1;
+    GLint mUniNormal = -1;
+    GLint mUniHasNormal = -1;
+    GLint mUniDayEnv = -1;
+    GLint mUniHasDayEnv = -1;
+    GLint mUniDayReflections = -1;
+    GLint mUniSpriteSpecular = -1;
+    GLuint mDayEnvId = 0;
+    s32 mDayEnvW = 0;
+    s32 mDayEnvH = 0;
+    s32 mDayEnvLevels = 1;
+    GLuint mDayEnvSampler = 0;
     f32 mNight = 0.0f;
     f32 mLightGrid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     std::vector<u32> mLightCells;

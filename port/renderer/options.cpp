@@ -153,7 +153,8 @@ void OptionsFile::Update()
     if (next.mTrueColour != mEffective.mTrueColour || next.mBloom != mEffective.mBloom ||
         next.mPerPixelLighting != mEffective.mPerPixelLighting || next.mTextureFilter != mEffective.mTextureFilter ||
         next.mMsaa != mEffective.mMsaa || next.mSoftShadows != mEffective.mSoftShadows ||
-        next.mEmissive != mEffective.mEmissive || next.mSpriteSpecular != mEffective.mSpriteSpecular)
+        next.mEmissive != mEffective.mEmissive || next.mSpriteSpecular != mEffective.mSpriteSpecular ||
+        next.mDayReflections != mEffective.mDayReflections)
     {
         next.mGeneration++;
     }
