@@ -399,7 +399,17 @@ void LoadCarLightsIni()
 {
     memset(&sDefaultCarLights, 0, sizeof(sDefaultCarLights));
     memset(sModelCarLights, 0, sizeof(sModelCarLights));
-    FILE* f = fopen("data/car_lights.ini", "r");
+    FILE* f = NULL;
+    if (const char* pDir = getenv("GTA2_DIR"))
+    {
+        char fullPath[512];
+        snprintf(fullPath, sizeof(fullPath), "%s/data/car_lights.ini", pDir);
+        f = fopen(fullPath, "r");
+    }
+    if (!f)
+    {
+        f = fopen("data/car_lights.ini", "r");
+    }
     if (!f)
     {
         return;
