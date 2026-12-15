@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-15).
 #include "sprite.hpp"
 #include "explosion_type.hpp"
 #include "car_despawn_status.hpp"
@@ -36,9 +36,11 @@
 #include "../port/src/shadows.hpp"
 #include "Object_3C_Pool.hpp"
 #include "../port/src/day_night.hpp"
+#include "../port/src/interpolation.hpp"
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #if defined(GTA2_PORT_SDL)
+void port_SetDrawSubFrame(s32 subIdx);
 void port_SetCarMaskInfo(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
 bool port_NeedsCarMaskOverlay(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
 void port_SetCarMaskOverlay(u16 mask_idx, const u8* pOverlay256, u16 w, u16 h);
@@ -50,7 +52,7 @@ static void PortSyncCarMask(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool c
     {
         for (u8 bit = 7; bit <= 31; bit++)
         {
-            if ((bit <= 14 || bit >= 24) && (non_hd_bits & (1u << bit)) && port_HasHiresDoor(sprite_idx, bit))
+            if ((bit <= 15 || bit >= 24) && (non_hd_bits & (1u << bit)) && port_HasHiresDoor(sprite_idx, bit))
             {
                 non_hd_bits &= ~(1u << bit);
             }
@@ -1306,6 +1308,12 @@ void Sprite::Draw()
         }
     }
 
+#if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)
+    const s32 portSubFrame = (mSpriteTypeEnum == sprite_types_enum::ped_3 && mZoom == 0)
+        ? PortInterp::PedDrawSubFrame(this, sprite_idx)
+        : 0;
+    port_SetDrawSubFrame(portSubFrame);
+#endif
     if (Sprite::CastsShadow()
 #if defined(GTA2_PORT)
         // Port: SHADOWS SOFT casts the shadow on the ground under the sprite instead of offsetting it.
@@ -1358,6 +1366,9 @@ void Sprite::Draw()
 #endif
     pgbh_DrawQuad(Sprite::ComputeDrawFlags(), pTexture, gSpriteVerts, 255);
 #if defined(GTA2_PORT)
+#if defined(GTA2_PORT_SDL)
+    port_SetDrawSubFrame(0);
+#endif
     PortHeatHaze::HeatSprite(NULL);
     // Port: BLOOD EFFECTS, on the car's paint, under its lights; a ped's bloody footprints.
     if (pCar)

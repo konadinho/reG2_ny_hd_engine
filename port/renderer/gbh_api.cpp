@@ -5,6 +5,7 @@
 #include "cmdlog.hpp"
 #include "renderer.hpp"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <ctype.h>
 #include <float.h>
 #include <math.h>
@@ -50,6 +51,7 @@ struct PalEntry
 };
 
 // field_1C_ptr of a texture.
+const s32 kMaxSubFrames = 8;
 struct TexData
 {
     RTexture* mTex[2];
@@ -59,6 +61,9 @@ struct TexData
     s32 mPalId;  // physical palette id assigned to this texture (-1 if unknown)
     u32 mEpoch;  // gTextureEpoch of the last conversion
     std::vector<u32> mPixels;
+    RTexture* mSubTex[2][kMaxSubFrames - 1];
+    bool mSubDirty[2][kMaxSubFrames - 1];
+    bool mSubHires[2][kMaxSubFrames - 1];
 };
 
 struct ImageEntry
@@ -235,6 +240,8 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
 bool gHiresTextures = false;
 bool gEmissive = false;
 bool gSpriteSpecular = false;
+bool gPedInbetweens = false;
+s32 gDrawSubFrame = 0;
 struct HiresSpriteMeta
 {
     const u8* mData;
@@ -261,6 +268,7 @@ struct HiresStyleBank
     std::unordered_map<const u8*, u16> mSpriteByPtr;
     std::unordered_map<const STexture*, u16> mCarMaskIdx;
     std::vector<CarMaskState> mCarMasks;
+    std::vector<u8> mSubFrameCounts;
 };
 std::unordered_map<const void*, std::string> gStyNames;
 std::unordered_map<const void*, HiresStyleBank> gHiresBanks;
@@ -344,7 +352,7 @@ void MirrorHorizRgba(std::vector<u32>& px, s32 w, s32 h)
     }
 }
 
-void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, s32 palId, std::vector<u32>& pixels, s32 hdW, s32 hdH, u32 deltaMask = 0)
+void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, s32 palId, std::vector<u32>& pixels, s32 hdW, s32 hdH, u32 deltaMask = 0, s32 subFrame = 0)
 {
     if (palId < 0 || palId >= 16384 || !meta.mData || meta.mW == 0 || meta.mH == 0)
     {
@@ -355,11 +363,22 @@ void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, 
     {
         return;
     }
-    char paintPath[256];
-    snprintf(paintPath, sizeof(paintPath), "data/hires/%s/sprite_%04u_paint.png", style.c_str(), (unsigned)meta.mIdx);
     std::vector<u32> paintMask;
     s32 pw = 0, ph = 0;
-    if (!LoadPngRgba(paintPath, &paintMask, &pw, &ph) || pw != hdW || ph != hdH)
+    bool loadedPaint = false;
+    if (subFrame > 0)
+    {
+        char subPaintPath[256];
+        snprintf(subPaintPath, sizeof(subPaintPath), "data/hires/%s/sprite_%04u_s%d_paint.png", style.c_str(), (unsigned)meta.mIdx, subFrame);
+        loadedPaint = LoadPngRgba(subPaintPath, &paintMask, &pw, &ph);
+    }
+    if (!loadedPaint)
+    {
+        char paintPath[256];
+        snprintf(paintPath, sizeof(paintPath), "data/hires/%s/sprite_%04u_paint.png", style.c_str(), (unsigned)meta.mIdx);
+        loadedPaint = LoadPngRgba(paintPath, &paintMask, &pw, &ph);
+    }
+    if (!loadedPaint || pw != hdW || ph != hdH)
     {
         return;
     }
@@ -528,7 +547,7 @@ void StampCarMaskOverlay(std::vector<u32>& outPixels, s32 outW, s32 outH, const 
     }
 }
 
-bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem, u32* pDmgMask)
+bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem, u32* pDmgMask, s32 subFrame = 0)
 {
     if (pSidecarStem)
     {
@@ -664,8 +683,12 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                 }
             }
             ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH, state.mDeltaMask);
-            for (u32 bit = 0; bit < 5; bit++)
+            for (u32 bit = 0; bit <= 15; bit++)
             {
+                if (bit >= 5 && bit < 15)
+                {
+                    continue;
+                }
                 if (!(state.mDeltaMask & (1u << bit)))
                 {
                     continue;
@@ -698,13 +721,20 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
             if (w == meta.mW && h == meta.mH)
             {
                 char stem[256];
-                snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u", bank.mStyle.c_str(), (unsigned)meta.mIdx);
+                if (subFrame > 0)
+                {
+                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u_s%d", bank.mStyle.c_str(), (unsigned)meta.mIdx, subFrame);
+                }
+                else
+                {
+                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u", bank.mStyle.c_str(), (unsigned)meta.mIdx);
+                }
                 std::string spath = std::string(stem) + ".png";
                 if (!LoadPngRgba(spath.c_str(), &outPixels, pW, pH))
                 {
                     return false;
                 }
-                ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH);
+                ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH, 0, subFrame);
                 if (pSidecarStem)
                 {
                     *pSidecarStem = stem;
@@ -717,7 +747,7 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
 }
 
 // Converts on first use: the game registers textures whose pixels are only valid later (or never).
-RTexture* Resolve(STexture* pTexture, int variant)
+RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHires = 0)
 {
     TexData* pData = Data(pTexture);
     if (!pData || !gRenderer)
@@ -727,15 +757,65 @@ RTexture* Resolve(STexture* pTexture, int variant)
     if (pData->mImage)
     {
         variant = kOpaque;
+        subFrame = 0;
     }
-    if (!pData->mTex[variant])
+    if (subFrame < 0 || subFrame >= kMaxSubFrames || !gHiresTextures || !gPedInbetweens)
     {
-        pData->mTex[variant] = gRenderer->CreateTexture();
+        subFrame = 0;
     }
     if (pData->mEpoch != gTextureEpoch)
     {
         pData->mEpoch = gTextureEpoch;
         pData->mDirty[kOpaque] = pData->mDirty[kAlpha] = true;
+        for (s32 v = 0; v < 2; v++)
+        {
+            for (s32 s = 0; s < kMaxSubFrames - 1; s++)
+            {
+                pData->mSubDirty[v][s] = true;
+            }
+        }
+    }
+    if (subFrame > 0)
+    {
+        const s32 sIdx = subFrame - 1;
+        if (!pData->mSubTex[variant][sIdx])
+        {
+            pData->mSubTex[variant][sIdx] = gRenderer->CreateTexture();
+            pData->mSubDirty[variant][sIdx] = true;
+        }
+        if (pData->mSubDirty[variant][sIdx])
+        {
+            std::vector<u32> hdPixels;
+            s32 hdW = 0, hdH = 0;
+            std::string sidecarStem;
+            if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem, 0, subFrame))
+            {
+                pData->mSubHires[variant][sIdx] = true;
+                const RMipmaps mip = variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE;
+                gRenderer->UploadTexture(pData->mSubTex[variant][sIdx], hdW, hdH, &hdPixels[0], mip);
+                gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 0, 0, 0, 0, RMIP_NONE);
+                gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 1, 0, 0, 0, RMIP_NONE);
+            }
+            else
+            {
+                pData->mSubHires[variant][sIdx] = false;
+            }
+            pData->mSubDirty[variant][sIdx] = false;
+        }
+        if (pData->mSubHires[variant][sIdx])
+        {
+            if (pIsHires)
+            {
+                *pIsHires = true;
+            }
+            return pData->mSubTex[variant][sIdx];
+        }
+        // Missing sub-frame: fall back unchanged to the base frame.
+        subFrame = 0;
+    }
+    if (!pData->mTex[variant])
+    {
+        pData->mTex[variant] = gRenderer->CreateTexture();
     }
     if (pData->mDirty[variant])
     {
@@ -838,6 +918,10 @@ RTexture* Resolve(STexture* pTexture, int variant)
             return 0;
         }
         pData->mDirty[variant] = false;
+    }
+    if (pIsHires)
+    {
+        *pIsHires = pData->mHires;
     }
     return pData->mTex[variant];
 }
@@ -1193,13 +1277,14 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     }
 
     RTexture* pTex = pOwn;
+    bool isHires = false;
     if (!pTex && pTexture)
     {
-        pTex = Resolve(pTexture, (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque);
+        pTex = Resolve(pTexture, (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque, gDrawSubFrame, &isHires);
     }
     const f32 texW = pTexture && pTexture->field_E_width ? (f32)pTexture->field_E_width : 1.0f;
     const f32 texH = pTexture && pTexture->field_10_height ? (f32)pTexture->field_10_height : 1.0f;
-    const bool image = pOwn || (pTexture && Data(pTexture) && (Data(pTexture)->mImage || Data(pTexture)->mHires));
+    const bool image = pOwn || (pTexture && Data(pTexture) && (Data(pTexture)->mImage || isHires));
     const f32 slotScale = image ? 1.0f : 1.0f / (f32)SlotSize((s32)texW, (s32)texH);
     const f32 scaleU = image ? 1.0f / texW : slotScale;
     const f32 scaleV = image ? 1.0f / texH : slotScale;
@@ -1691,6 +1776,13 @@ GBH_EXPORT void GTA2_CC gbh_FreeTexture(STexture* pTexture)
             {
                 gRenderer->FreeTexture(pData->mTex[v]);
             }
+            for (s32 s = 0; s < kMaxSubFrames - 1; s++)
+            {
+                if (gRenderer && pData->mSubTex[v][s])
+                {
+                    gRenderer->FreeTexture(pData->mSubTex[v][s]);
+                }
+            }
         }
         delete pData;
     }
@@ -1787,8 +1879,62 @@ void port_SetHiresTextures(bool enabled)
     {
         gHiresTextures = enabled;
         gHiresMissing.clear();
+        for (auto& kv : gHiresBanks)
+        {
+            std::fill(kv.second.mSubFrameCounts.begin(), kv.second.mSubFrameCounts.end(), 0xFF);
+        }
         gTextureEpoch++;
     }
+}
+
+void port_SetPedInbetweens(bool enabled)
+{
+    if (gPedInbetweens != enabled)
+    {
+        gPedInbetweens = enabled;
+        gHiresMissing.clear();
+        for (auto& kv : gHiresBanks)
+        {
+            std::fill(kv.second.mSubFrameCounts.begin(), kv.second.mSubFrameCounts.end(), 0xFF);
+        }
+        gTextureEpoch++;
+    }
+}
+
+void port_SetDrawSubFrame(s32 subIdx)
+{
+    gDrawSubFrame = (subIdx > 0 && subIdx < kMaxSubFrames) ? subIdx : 0;
+}
+
+s32 port_GetHiresSubFrameCount(u16 trueSpriteIdx)
+{
+    if (!gHiresTextures || !gPedInbetweens || !gGameStyleCache)
+    {
+        return 1;
+    }
+    auto it = gHiresBanks.find(gGameStyleCache);
+    if (it == gHiresBanks.end() || trueSpriteIdx >= it->second.mSubFrameCounts.size() || it->second.mStyle.empty())
+    {
+        return 1;
+    }
+    HiresStyleBank& bank = it->second;
+    if (bank.mSubFrameCounts[trueSpriteIdx] != 0xFF)
+    {
+        return static_cast<s32>(bank.mSubFrameCounts[trueSpriteIdx]);
+    }
+    s32 count = 1;
+    for (s32 k = 1; k < kMaxSubFrames; k++)
+    {
+        char subPath[256];
+        snprintf(subPath, sizeof(subPath), "data/hires/%s/sprite_%04u_s%d.png", bank.mStyle.c_str(), (unsigned)trueSpriteIdx, k);
+        if (!HiresFileExists(subPath))
+        {
+            break;
+        }
+        count++;
+    }
+    bank.mSubFrameCounts[trueSpriteIdx] = static_cast<u8>(count);
+    return count;
 }
 
 void port_SetStyleName(const void* pSty, const char* pStyFileName)
@@ -1817,6 +1963,7 @@ void port_BeginStyleLayout(const void* pCache, const void* pSty, const u8* pTile
     bank.mTilesBase = pTiles;
     bank.mSprites.clear();
     bank.mSprites.resize(spriteCount);
+    bank.mSubFrameCounts.assign(spriteCount, 0xFF);
     bank.mSpriteByPtr.clear();
     bank.mCarMaskIdx.clear();
     bank.mCarMasks.assign(carDamageCount, CarMaskState());
@@ -1877,7 +2024,7 @@ bool port_HasHiresDoor(u16 sprite_idx, u8 delta_bit)
         return false;
     }
     const u8 rawBit = delta_bit >= 24 ? static_cast<u8>(delta_bit - 17) : delta_bit;
-    if (rawBit < 7 || rawBit > 14)
+    if (rawBit < 7 || rawBit > 15)
     {
         return false;
     }
