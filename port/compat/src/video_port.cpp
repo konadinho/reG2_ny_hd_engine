@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-15).
 // The video DLL's Vid_* API on top of VidSystem, with an OpenGL ES context on the game's SDL window,
 // and the registration of the built-in render and video DLLs.
 #include "port_platform.hpp"
@@ -68,11 +68,13 @@ void PollToggleKey(VidSystem* pSys)
 } // namespace
 
 static bool sEmissive = false;
+static bool sSpriteSpecular = false;
 
 void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighting, int textureFilter, int msaa, bool softShadows)
 {
     sGameOptions = RenderOptions();
     sGameOptions.mEmissive = sEmissive;
+    sGameOptions.mSpriteSpecular = sSpriteSpecular;
     sGameOptions.mTrueColour = trueColour;
     sGameOptions.mBloom = bloomTenths / 10.0f;
     sGameOptions.mPerPixelLighting = perPixelLighting;
@@ -101,6 +103,17 @@ void port_SetEmissive(bool enabled)
 {
     sEmissive = enabled;
     sGameOptions.mEmissive = enabled;
+    sHasGameOptions = true;
+    if (sVidSystem)
+    {
+        sVidSystem->SetConfiguredOptions(sGameOptions);
+    }
+}
+
+void port_SetSpriteSpecular(bool enabled)
+{
+    sSpriteSpecular = enabled;
+    sGameOptions.mSpriteSpecular = enabled;
     sHasGameOptions = true;
     if (sVidSystem)
     {

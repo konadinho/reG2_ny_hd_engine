@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-15).
 // Portable OpenGL 3.3 core renderer: logical size offscreen target, batched triangles,
 // a CPU 16-bit surface overlay for direct pixel writes, gamma, present and frame capture.
 // The offscreen target is stored top row first (y down) so edge ties follow D3D's top-left fill rule.
@@ -24,6 +24,10 @@ struct RTexture
     s32 mEmissiveW;
     s32 mEmissiveH;
     s32 mEmissiveLevels;
+    GLuint mGlossId;
+    s32 mGlossW;
+    s32 mGlossH;
+    s32 mGlossLevels;
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::vector<u32> mCopy; // the last upload
     RMipmaps mMipmaps;
@@ -185,6 +189,8 @@ class GLRenderer : public IRenderer
     GLint mUniEmissive = -1;
     GLint mUniHasEmissive = -1;
     GLint mUniNight = -1;
+    GLint mUniGloss = -1;
+    GLint mUniHasGloss = -1;
     f32 mNight = 0.0f;
     f32 mLightGrid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     std::vector<u32> mLightCells;

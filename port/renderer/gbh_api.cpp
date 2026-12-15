@@ -234,6 +234,7 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
 // HD texture pack state (gl_hires_textures): supports multiple live style caches (e.g. game wil.sty + pause fstyle.sty).
 bool gHiresTextures = false;
 bool gEmissive = false;
+bool gSpriteSpecular = false;
 struct HiresSpriteMeta
 {
     const u8* mData;
@@ -453,11 +454,15 @@ void StampCarMaskOverlay(std::vector<u32>& outPixels, s32 outW, s32 outH, const 
     }
 }
 
-bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem)
+bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem, u32* pDmgMask)
 {
     if (pSidecarStem)
     {
         pSidecarStem->clear();
+    }
+    if (pDmgMask)
+    {
+        *pDmgMask = 0;
     }
     if (!gHiresTextures || gHiresBanks.empty() || !pTexture->field_14_original_pixel_data_ptr)
     {
@@ -552,9 +557,10 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                 }
                 return any;
             }
-            char spath[256];
-            snprintf(spath, sizeof(spath), "data/hires/%s/sprite_%04u.png", bank.mStyle.c_str(), (unsigned)state.mSpriteIdx);
-            if (!LoadPngRgba(spath, &outPixels, pW, pH))
+            char stem[256];
+            snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u", bank.mStyle.c_str(), (unsigned)state.mSpriteIdx);
+            std::string spath = std::string(stem) + ".png";
+            if (!LoadPngRgba(spath.c_str(), &outPixels, pW, pH))
             {
                 return false;
             }
@@ -566,7 +572,7 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                     continue;
                 }
                 char dpath[256];
-                snprintf(dpath, sizeof(dpath), "data/hires/%s/sprite_%04u_d%u.png", bank.mStyle.c_str(), (unsigned)state.mSpriteIdx, bit);
+                snprintf(dpath, sizeof(dpath), "%s_d%u.png", stem, bit);
                 std::vector<u32> dpx;
                 s32 dw = 0, dh = 0;
                 if (LoadPngRgba(dpath, &dpx, &dw, &dh) && dw == *pW && dh == *pH)
@@ -575,6 +581,14 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                 }
             }
             StampCarMaskOverlay(outPixels, *pW, *pH, state, pTexture);
+            if (pSidecarStem)
+            {
+                *pSidecarStem = stem;
+            }
+            if (pDmgMask)
+            {
+                *pDmgMask = state.mDeltaMask & 0x1Fu;
+            }
             return true;
         }
 
@@ -631,13 +645,15 @@ RTexture* Resolve(STexture* pTexture, int variant)
         std::vector<u32> hdPixels;
         s32 hdW = 0, hdH = 0;
         std::string sidecarStem;
+        u32 dmgMask = 0;
         if (pData->mImage)
         {
             pData->mHires = false;
             gRenderer->UploadTexture(pData->mTex[variant], w, h, &pData->mPixels[0], RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
         }
-        else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem))
+        else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem, &dmgMask))
         {
             pData->mHires = true;
             const RMipmaps mip = variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE;
@@ -658,11 +674,43 @@ RTexture* Resolve(STexture* pTexture, int variant)
             {
                 gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             }
+            bool hasGloss = false;
+            if (gSpriteSpecular && !sidecarStem.empty())
+            {
+                std::string glPath = sidecarStem + "_gloss.png";
+                std::vector<u32> glPx;
+                s32 glW = 0, glH = 0;
+                if (LoadPngRgba(glPath.c_str(), &glPx, &glW, &glH))
+                {
+                    for (u32 bit = 0; bit < 5; bit++)
+                    {
+                        if (!(dmgMask & (1u << bit)))
+                        {
+                            continue;
+                        }
+                        char dgPath[256];
+                        snprintf(dgPath, sizeof(dgPath), "%s_d%u_gloss.png", sidecarStem.c_str(), bit);
+                        std::vector<u32> dgPx;
+                        s32 dw = 0, dh = 0;
+                        if (LoadPngRgba(dgPath, &dgPx, &dw, &dh) && dw == glW && dh == glH)
+                        {
+                            BlendOverRgba(glPx, dgPx);
+                        }
+                    }
+                    gRenderer->UploadSidecar(pData->mTex[variant], 1, glW, glH, &glPx[0], mip);
+                    hasGloss = true;
+                }
+            }
+            if (!hasGloss)
+            {
+                gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
+            }
         }
         else if (pTexture->field_14_original_pixel_data_ptr && pTexture->field_18_pPaltData && w > 0 && h > 0)
         {
             pData->mHires = false;
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
             const u32* pal = ((const PalEntry*)pTexture->field_18_pPaltData)->mRgba[variant];
             const s32 slot = SlotSize(w, h);
             gConvertBuffer.assign((size_t)slot * slot, 0);
@@ -725,6 +773,12 @@ void SyncOptions()
     if (emissive != gEmissive)
     {
         gEmissive = emissive;
+        gTextureEpoch++;
+    }
+    const bool spec = gRenderer->Options().mSpriteSpecular;
+    if (spec != gSpriteSpecular)
+    {
+        gSpriteSpecular = spec;
         gTextureEpoch++;
     }
     const bool trueColour = gRenderer->Options().mTrueColour;

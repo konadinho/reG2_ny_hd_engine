@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-15).
 // Backend interface between the gbh_* layer (render DLL) and the OpenGL core (video DLL).
 // Both sides are built by the same compiler, so a plain virtual interface is safe across the DLLs.
 #pragma once
@@ -31,6 +31,7 @@ struct RenderOptions
     s32 mMsaa = 0;                  // samples per pixel of the render target, 0 or 1 for none
     bool mSoftShadows = false;      // sprite shadows with soft edges, overlaps darkened once
     bool mEmissive = false;         // emissive masks on texture unit 7 lit by night factor (P5)
+    bool mSpriteSpecular = false;   // per-sprite gloss masks on unit 8 + specular & sky sheen (P6)
     u32 mGeneration = 0;            // bumped on every change
     bool Mipmaps() const { return mTextureFilter == 1 || mTextureFilter == 2; }
 };
