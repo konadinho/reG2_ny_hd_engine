@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-15).
 // gbh_* render API on top of IRenderer. Logic ported from GTA2Hax d3ddll.cpp; portable C++.
 #include "gbh_api.hpp"
 #include "port_exports.hpp"
@@ -306,7 +306,45 @@ bool LoadPngRgba(const char* path, std::vector<u32>* pOut, s32* pW, s32* pH)
     return true;
 }
 
-void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, s32 palId, std::vector<u32>& pixels, s32 hdW, s32 hdH)
+bool HiresFileExists(const char* path)
+{
+    if (gHiresMissing.count(path))
+    {
+        return false;
+    }
+    SDL_IOStream* pIo = SDL_IOFromFile(path, "rb");
+    if (!pIo)
+    {
+        if (const char* pDir = getenv("GTA2_DIR"))
+        {
+            std::string full = std::string(pDir) + "/" + path;
+            pIo = SDL_IOFromFile(full.c_str(), "rb");
+        }
+    }
+    if (!pIo)
+    {
+        gHiresMissing.insert(path);
+        return false;
+    }
+    SDL_CloseIO(pIo);
+    return true;
+}
+
+void MirrorHorizRgba(std::vector<u32>& px, s32 w, s32 h)
+{
+    for (s32 y = 0; y < h; y++)
+    {
+        u32* row = &px[(size_t)y * w];
+        for (s32 x = 0; x < w / 2; x++)
+        {
+            const u32 tmp = row[x];
+            row[x] = row[w - 1 - x];
+            row[w - 1 - x] = tmp;
+        }
+    }
+}
+
+void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, s32 palId, std::vector<u32>& pixels, s32 hdW, s32 hdH, u32 deltaMask = 0)
 {
     if (palId < 0 || palId >= 16384 || !meta.mData || meta.mW == 0 || meta.mH == 0)
     {
@@ -324,6 +362,42 @@ void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, 
     if (!LoadPngRgba(paintPath, &paintMask, &pw, &ph) || pw != hdW || ph != hdH)
     {
         return;
+    }
+    if (deltaMask & 0xFF007F80u)
+    {
+        for (u32 bit = 7; bit <= 31; bit++)
+        {
+            if (bit > 14 && bit < 24)
+            {
+                continue;
+            }
+            if (!(deltaMask & (1u << bit)))
+            {
+                continue;
+            }
+            const u32 rawBit = bit >= 24 ? (bit - 17) : bit;
+            char dpPath[256], dImgPath[256];
+            snprintf(dImgPath, sizeof(dImgPath), "data/hires/%s/sprite_%04u_d%u.png", style.c_str(), (unsigned)meta.mIdx, rawBit);
+            snprintf(dpPath, sizeof(dpPath), "data/hires/%s/sprite_%04u_d%u_paint.png", style.c_str(), (unsigned)meta.mIdx, rawBit);
+            std::vector<u32> dImg, dpMask;
+            s32 diw = 0, dih = 0, dpw = 0, dph = 0;
+            if (LoadPngRgba(dImgPath, &dImg, &diw, &dih) && diw == hdW && dih == hdH &&
+                LoadPngRgba(dpPath, &dpMask, &dpw, &dph) && dpw == hdW && dph == hdH)
+            {
+                if (bit >= 24)
+                {
+                    MirrorHorizRgba(dImg, hdW, hdH);
+                    MirrorHorizRgba(dpMask, hdW, hdH);
+                }
+                for (size_t i = 0; i < (size_t)hdW * hdH; i++)
+                {
+                    if (((dImg[i] >> 24) & 0xFFu) >= 128u)
+                    {
+                        paintMask[i] = dpMask[i];
+                    }
+                }
+            }
+        }
     }
 
     double sr = 0.0, sg = 0.0, sb = 0.0;
@@ -564,7 +638,32 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
             {
                 return false;
             }
-            ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH);
+            // Composite HD opening doors (7..14 right, 24..31 mirrored left) before remap tinting
+            for (u32 bit = 7; bit <= 31; bit++)
+            {
+                if (bit > 14 && bit < 24)
+                {
+                    continue;
+                }
+                if (!(state.mDeltaMask & (1u << bit)))
+                {
+                    continue;
+                }
+                const u32 rawBit = bit >= 24 ? (bit - 17) : bit;
+                char dpath[256];
+                snprintf(dpath, sizeof(dpath), "%s_d%u.png", stem, rawBit);
+                std::vector<u32> dpx;
+                s32 dw = 0, dh = 0;
+                if (LoadPngRgba(dpath, &dpx, &dw, &dh) && dw == *pW && dh == *pH)
+                {
+                    if (bit >= 24)
+                    {
+                        MirrorHorizRgba(dpx, dw, dh);
+                    }
+                    BlendOverRgba(outPixels, dpx);
+                }
+            }
+            ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH, state.mDeltaMask);
             for (u32 bit = 0; bit < 5; bit++)
             {
                 if (!(state.mDeltaMask & (1u << bit)))
@@ -1657,6 +1756,25 @@ void port_LampLight(f32 dx, f32 dy, f32 width)
     }
 }
 
+void port_SetLastLightCeiling(f32 ceiling)
+{
+    if (gLightAdded)
+    {
+        gLights[gNumLights - 1].mCeiling = ceiling;
+    }
+}
+
+u32 port_NumLights()
+{
+    return gNumLights;
+}
+
+const char* port_GetStyleName(const void* pSty)
+{
+    auto it = gStyNames.find(pSty);
+    return it != gStyNames.end() ? it->second.c_str() : "";
+}
+
 void port_SetLampHemisphere(bool enabled)
 {
     gLampHemisphere = enabled;
@@ -1745,6 +1863,32 @@ void port_ClearStyleLayout(const void* pCache)
         gGameStyleCache = 0;
     }
     gHiresMissing.clear();
+}
+
+bool port_HiresTexturesEnabled()
+{
+    return gHiresTextures;
+}
+
+bool port_HasHiresDoor(u16 sprite_idx, u8 delta_bit)
+{
+    if (!gHiresTextures || !gGameStyleCache)
+    {
+        return false;
+    }
+    const u8 rawBit = delta_bit >= 24 ? static_cast<u8>(delta_bit - 17) : delta_bit;
+    if (rawBit < 7 || rawBit > 14)
+    {
+        return false;
+    }
+    auto bIt = gHiresBanks.find(gGameStyleCache);
+    if (bIt == gHiresBanks.end() || bIt->second.mStyle.empty())
+    {
+        return false;
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_d%u.png", bIt->second.mStyle.c_str(), (unsigned)sprite_idx, (unsigned)rawBit);
+    return HiresFileExists(path);
 }
 
 bool port_NeedsCarMaskOverlay(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask)
@@ -2122,7 +2266,7 @@ void port_ClipMinimap(const f32* pRect)
 namespace
 {
 // The port's particle textures (port/src/fire_smoke.cpp), by slot.
-const s32 kNumParticleTextures = 3;
+const s32 kNumParticleTextures = 4;
 RTexture* gParticleTextures[kNumParticleTextures];
 u32 gParticleVersions[kNumParticleTextures];
 IRenderer* gParticleTexturesOwner;

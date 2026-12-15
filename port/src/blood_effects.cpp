@@ -18,6 +18,12 @@
 #include <math.h>
 #include <string.h>
 
+#if defined(GTA2_PORT_SDL)
+bool port_HiresTexturesEnabled();
+void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version, const f32* pCorners, const u32* pColours,
+                        s32 count, bool additive);
+#endif
+
 namespace PortBloodEffects
 {
 namespace
@@ -993,6 +999,127 @@ void Draw(Sprite* pCarSprite)
     {
         return;
     }
+
+#if defined(GTA2_PORT_SDL)
+    if (port_HiresTexturesEnabled() && pB->mNumDrops > 0)
+    {
+        static const s32 kBloodAtlasSz = 128;
+        static u32 sBloodAtlas[kBloodAtlasSz * kBloodAtlasSz];
+        static bool sBloodAtlasBuilt = false;
+        if (!sBloodAtlasBuilt)
+        {
+            sBloodAtlasBuilt = true;
+            const f32 ph1[4] = {0.4f, 1.9f, 3.7f, 5.1f};
+            const f32 ph2[4] = {1.1f, 2.8f, 0.3f, 4.4f};
+            const f32 ph3[4] = {2.3f, 0.7f, 4.9f, 1.6f};
+            for (s32 cell = 0; cell < 4; cell++)
+            {
+                const s32 cx0 = (cell & 1) * 64;
+                const s32 cy0 = (cell >> 1) * 64;
+                // 4 small thrown satellite spray droplets around main arterial splat
+                const f32 satX[4] = {15.0f * cosf(ph1[cell]), 18.5f * cosf(ph2[cell] + 1.8f), 14.0f * cosf(ph3[cell] + 3.4f), 20.0f * cosf(ph1[cell] + 4.7f)};
+                const f32 satY[4] = {15.0f * sinf(ph1[cell]), 18.5f * sinf(ph2[cell] + 1.8f), 14.0f * sinf(ph3[cell] + 3.4f), 20.0f * sinf(ph1[cell] + 4.7f)};
+                const f32 satR[4] = {4.2f, 3.3f, 3.8f, 2.6f};
+                for (s32 py = 0; py < 64; py++)
+                {
+                    for (s32 px = 0; px < 64; px++)
+                    {
+                        const f32 fx = px - 31.5f;
+                        const f32 fy = py - 31.5f;
+                        const f32 dist = sqrtf(fx * fx + fy * fy);
+                        const f32 ang = atan2f(fy, fx);
+                        const f32 lobe = 14.5f * (0.72f + 0.19f * sinf(3.0f * ang + ph1[cell]) +
+                                                  0.13f * cosf(5.0f * ang + ph2[cell]) +
+                                                  0.08f * sinf(7.0f * ang + ph3[cell]));
+                        f32 cov = 0.0f;
+                        if (dist < lobe + 2.0f)
+                        {
+                            const f32 edge = (lobe + 1.5f - dist) / 3.0f;
+                            cov = edge < 0.0f ? 0.0f : (edge > 1.0f ? 1.0f : edge);
+                        }
+                        for (s32 s = 0; s < 4; s++)
+                        {
+                            const f32 sfx = fx - satX[s];
+                            const f32 sfy = fy - satY[s];
+                            const f32 sd = sqrtf(sfx * sfx + sfy * sfy);
+                            const f32 se = (satR[s] + 1.2f - sd) / 2.2f;
+                            if (se > cov)
+                            {
+                                cov = se > 1.0f ? 1.0f : se;
+                            }
+                        }
+                        if (cov <= 0.01f)
+                        {
+                            sBloodAtlas[(cy0 + py) * kBloodAtlasSz + cx0 + px] = 0u;
+                            continue;
+                        }
+                        // Coagulated darker outer rim + rich wet interior core
+                        const f32 rim = dist / (lobe > 1.0f ? lobe : 1.0f);
+                        const u32 lum = static_cast<u32>(255.0f * (rim > 0.78f ? 0.72f : 0.96f));
+                        const u32 a = static_cast<u32>(cov * 255.0f + 0.5f);
+                        sBloodAtlas[(cy0 + py) * kBloodAtlasSz + cx0 + px] = lum | (lum << 8) | (lum << 16) | (a << 24);
+                    }
+                }
+            }
+        }
+
+        // Rich arterial crimson shades corresponding to kReds[0..5] (dark dried -> fresh crimson)
+        static const u32 kHdBloodArgbs[kNumReds] = {
+            0xE0560608u, 0xDC7A0A0Cu, 0xD8980F12u, 0xD4B2161Au, 0xD0C82024u, 0xCCDE282Cu,
+        };
+        const Vert* pV = gSpriteVerts;
+        const f32 du = 1.0f / (pV[1].u - pV[0].u);
+        const f32 dv = 1.0f / (pV[3].v - pV[0].v);
+        f32 corners[kMaxDrops * 28];
+        u32 colours[kMaxDrops];
+        s32 count = 0;
+
+        for (s32 n = 0; n < pB->mNumDrops && count < kMaxDrops; n++)
+        {
+            const Drop& d = pB->mDrops[n];
+            const u32 h = static_cast<u32>(d.mX * 73u + d.mY * 139u + d.mRed * 31u + pB->mCarSprite * 17u);
+            const f32 jx = ((static_cast<s32>(h & 15u) - 7.5f) / 30.0f);
+            const f32 jy = ((static_cast<s32>((h >> 4) & 15u) - 7.5f) / 30.0f);
+            const f32 cx = d.mX + 0.5f + jx;
+            const f32 cy = d.mY + 0.5f + jy;
+            const f32 rad = 1.35f + 0.85f * static_cast<f32>((h >> 8) & 15u) / 15.0f;
+            const f32 ang = static_cast<f32>((h >> 12) & 63u) * (6.2831853f / 64.0f);
+            const f32 ca = cosf(ang), sa = sinf(ang);
+            const s32 cell = static_cast<s32>((h >> 18) & 3u);
+            const f32 u0 = (cell & 1) * 0.5f + 0.01f;
+            const f32 v0 = (cell >> 1) * 0.5f + 0.01f;
+            const f32 u1 = u0 + 0.48f;
+            const f32 v1 = v0 + 0.48f;
+            const f32 qx[4] = {-rad, rad, rad, -rad};
+            const f32 qy[4] = {-rad, -rad, rad, rad};
+            const f32 qu[4] = {u0, u1, u1, u0};
+            const f32 qv[4] = {v0, v0, v1, v1};
+
+            for (s32 i = 0; i < 4; i++)
+            {
+                const f32 rx = cx + qx[i] * ca - qy[i] * sa;
+                const f32 ry = cy + qx[i] * sa + qy[i] * ca;
+                const f32 tu = (rx - pV[0].u) * du;
+                const f32 tv = (ry - pV[0].v) * dv;
+                f32* dst = &corners[(count * 4 + i) * 7];
+                dst[0] = pV[0].x + tu * (pV[1].x - pV[0].x) + tv * (pV[3].x - pV[0].x);
+                dst[1] = pV[0].y + tu * (pV[1].y - pV[0].y) + tv * (pV[3].y - pV[0].y);
+                dst[2] = qu[i];
+                dst[3] = qv[i];
+                dst[4] = pV[4].x + tu * (pV[5].x - pV[4].x) + tv * (pV[7].x - pV[4].x);
+                dst[5] = pV[4].y + tu * (pV[5].y - pV[4].y) + tv * (pV[7].y - pV[4].y);
+                dst[6] = pV[4].z + tu * (pV[5].z - pV[4].z) + tv * (pV[7].z - pV[4].z) + 0.002f;
+            }
+            colours[count] = kHdBloodArgbs[d.mRed < kNumReds ? d.mRed : 0];
+            count++;
+        }
+        if (count > 0)
+        {
+            port_DrawParticles(2, kBloodAtlasSz, kBloodAtlasSz, sBloodAtlas, 1, corners, colours, count, false);
+        }
+        return;
+    }
+#endif
 
     STexture* pTextures[kNumReds];
     f32 cu[kNumReds], cv[kNumReds];

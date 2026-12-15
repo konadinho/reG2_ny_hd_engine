@@ -42,9 +42,20 @@
 void port_SetCarMaskInfo(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
 bool port_NeedsCarMaskOverlay(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
 void port_SetCarMaskOverlay(u16 mask_idx, const u8* pOverlay256, u16 w, u16 h);
+bool port_HasHiresDoor(u16 sprite_idx, u8 delta_bit);
 static void PortSyncCarMask(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask, sprite_index* pSpriteIndex)
 {
-    const u32 non_hd_bits = delta_mask & ~0x1Fu;
+    u32 non_hd_bits = delta_mask & ~0x1Fu;
+    if (non_hd_bits)
+    {
+        for (u8 bit = 7; bit <= 31; bit++)
+        {
+            if ((bit <= 14 || bit >= 24) && (non_hd_bits & (1u << bit)) && port_HasHiresDoor(sprite_idx, bit))
+            {
+                non_hd_bits &= ~(1u << bit);
+            }
+        }
+    }
     if (non_hd_bits && pSpriteIndex && pSpriteIndex->mWidth > 0 && pSpriteIndex->mHeight > 0 &&
         port_NeedsCarMaskOverlay(mask_idx, sprite_idx, delta_mask, clear_mask))
     {
@@ -59,6 +70,14 @@ static void PortSyncCarMask(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool c
         u8 w8 = static_cast<u8>(w);
         tmp.ApplyDamageDeltas(sprite_idx, sOverlayBuf, sub, w8);
         port_SetCarMaskOverlay(mask_idx, sOverlayBuf, w, maxRows);
+    }
+    else if (port_NeedsCarMaskOverlay(mask_idx, sprite_idx, delta_mask, clear_mask))
+    {
+        if (pSpriteIndex && pSpriteIndex->mWidth > 0 && pSpriteIndex->mHeight > 0)
+        {
+            static u8 sBlankBuf[256 * 256];
+            port_SetCarMaskOverlay(mask_idx, sBlankBuf, pSpriteIndex->mWidth, pSpriteIndex->mHeight < 256 ? pSpriteIndex->mHeight : 256);
+        }
     }
     port_SetCarMaskInfo(mask_idx, sprite_idx, delta_mask, clear_mask);
 }
