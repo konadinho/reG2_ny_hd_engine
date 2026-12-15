@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 #include "frame_loop.hpp"
 #include "Car.hpp"
 #include "Draw.hpp"
@@ -114,6 +115,16 @@ unsigned long long sStatsStart;
 u32 sFpsDraws;
 unsigned long long sFpsStart;
 u32 sFps;
+
+u32 FixedCaptureFps()
+{
+    static const char* pEnv = getenv("GTA2_FIXED_FPS");
+    static const u32 kFps = pEnv ? static_cast<u32>(atoi(pEnv)) : 0;
+    return kFps;
+}
+
+unsigned long long sFixedNow = 1000000000ull;
+bool sFixedAdvanceAfterDraw;
 
 bool Original()
 {
@@ -320,7 +331,14 @@ void Reset()
 
 Action Next(s32 stepUs, bool forceStep, bool noDraw)
 {
-    const unsigned long long now = port_NowNs();
+    const u32 fixedFps = FixedCaptureFps();
+    if (fixedFps > 0 && sFixedAdvanceAfterDraw)
+    {
+        sFixedAdvanceAfterDraw = false;
+        const unsigned long long sub = fixedFps >= 30 ? (sStepNs * 30 / fixedFps) : (1000000000ull / fixedFps);
+        sFixedNow += sub > 0 ? sub : 16500000ull;
+    }
+    const unsigned long long now = fixedFps > 0 ? sFixedNow : port_NowNs();
     if (!sStarted)
     {
         sStarted = true;
@@ -352,13 +370,14 @@ Action Next(s32 stepUs, bool forceStep, bool noDraw)
     }
 
     unsigned long long wake = now + (sStepNs - sAccumulated);
-    const unsigned long long refreshNs = Original() ? 0 : port_SwapRefreshNs();
+    const unsigned long long refreshNs = (Original() || fixedFps > 0) ? 0 : port_SwapRefreshNs();
     sRefreshesPerFrame = refreshNs ? RefreshesPerFrame(refreshNs) : 0;
     if (Original())
     {
         if (sStepsSinceDraw)
         {
             sAlpha = 1.0f;
+            sFixedAdvanceAfterDraw = fixedFps > 0;
             return kDraw;
         }
     }
@@ -388,11 +407,12 @@ Action Next(s32 stepUs, bool forceStep, bool noDraw)
     else
     {
         // No vsync, or no known refresh rate: a timer at the frame limit.
-        if (now >= sNextDraw)
+        if (fixedFps > 0 || now >= sNextDraw)
         {
             const unsigned long long interval = sMaxFps ? 1000000000ull / sMaxFps : 0;
             sNextDraw = now - sNextDraw > interval ? now + interval : sNextDraw + interval;
             sAlpha = AlphaNow(now);
+            sFixedAdvanceAfterDraw = fixedFps > 0;
             return kDraw;
         }
         if (sNextDraw < wake)
@@ -400,7 +420,7 @@ Action Next(s32 stepUs, bool forceStep, bool noDraw)
             wake = sNextDraw;
         }
     }
-    if (wake > now + kMinDelayNs)
+    if (fixedFps == 0 && wake > now + kMinDelayNs)
     {
         const unsigned long long delay = wake - now - kMinDelayNs / 2;
         port_DelayNs(gPortIdleHook && delay > kMaxIdleDelayNs ? kMaxIdleDelayNs : delay);

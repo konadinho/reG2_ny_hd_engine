@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 // Drawing between two logic steps: every live sprite (cars, peds, objects, particles), the view camera, the HUD's
 // arrows and the places they point to, and the players' places their names are drawn at are drawn at
 // prev + (cur - prev) * alpha, objects on a car or a ped where it is drawn, then all put back exactly, so the logic only
@@ -6,6 +7,7 @@
 
 #include "types.hpp"
 
+class Char;
 class Sprite;
 
 namespace PortInterp
@@ -50,4 +52,7 @@ bool TakeSlideMeasure(f32* pWouldBe, f32* pDrawn);
 f64 DrawTime();
 // Sprites drawn in between, drawn where they are after a jump, drawn unturned after a snap round; then zeroed.
 void TakeCounts(u32* pMoved, u32* pJumped, u32* pSnapped);
+// P13: Record per-ped animation progress at the end of Char::UpdateAnimState and select HD sub-frame at draw.
+void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon);
+s32 PedDrawSubFrame(const Sprite* pSprite, u16 trueSpriteIdx);
 } // namespace PortInterp

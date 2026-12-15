@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 #include "interpolation.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
@@ -5,8 +6,10 @@
 #include "Hud.hpp"
 #include "Object_3C.hpp"
 #include "char.hpp"
+#include "char_anim_state_more.hpp"
 #include "Ped.hpp"
 #include "Player.hpp"
+#include "registry.hpp"
 #include "sprite.hpp"
 #include "minimap.hpp"
 #include <math.h>
@@ -14,6 +17,20 @@
 #include <string.h>
 #include <stdio.h>
 #include <vector>
+
+#if defined(GTA2_PORT_SDL)
+s32 port_GetHiresSubFrameCount(u16 trueSpriteIdx);
+unsigned port_RegistryGeneration();
+#else
+static s32 port_GetHiresSubFrameCount(u16)
+{
+    return 1;
+}
+static unsigned port_RegistryGeneration()
+{
+    return 0;
+}
+#endif
 
 namespace PortInterp
 {
@@ -89,6 +106,36 @@ bool sResimValid;
 Camera* spCamera;
 CameraPos sCameraPos;
 bool sValid;
+
+// P13: Per-ped animation frame interpolation state (gl_ped_inbetweens).
+struct PedAnimInfo
+{
+    s16 mInstanceId;
+    s32 mState;
+    s32 mCharState;
+    u8 mFrame;
+    u8 mTimer;
+    u8 mPeriod;
+    s16 mSpriteId;
+    s16 mNextId;
+    bool mStateChanged;
+};
+PedAnimInfo sPedAnims[kNumSprites];
+bool sInInterpApply;
+f32 sCurrentAlpha;
+unsigned sPedInbetweensGen;
+bool sPedInbetweensEnabled;
+
+bool PedInbetweensEnabled()
+{
+    const unsigned gen = port_RegistryGeneration() + 1;
+    if (sPedInbetweensGen != gen)
+    {
+        sPedInbetweensGen = gen;
+        sPedInbetweensEnabled = gRegistry.Get_Screen_Setting("gl_ped_inbetweens", 0) != 0;
+    }
+    return sPedInbetweensEnabled;
+}
 
 struct ArrowRef
 {
@@ -656,6 +703,9 @@ void SnapshotResim()
 void Clear()
 {
     sValid = false;
+    sInInterpApply = false;
+    sCurrentAlpha = 0.0f;
+    memset(sPedAnims, 0, sizeof(sPedAnims));
     sSlides.clear();
     sGlides.clear();
     sOffsets.clear();
@@ -804,6 +854,8 @@ void LaidMoving(Sprite* pSprite, s32 dx, s32 dy)
 
 void Apply(f32 alpha)
 {
+    sInInterpApply = true;
+    sCurrentAlpha = alpha;
     sSaved.clear();
     memset(sSavedAt, 0xFF, sizeof(sSavedAt));
     memset(sOnOwner, 0, sizeof(sOnOwner));
@@ -938,6 +990,8 @@ void Apply(f32 alpha)
 
 void ApplySlidesOnly(f32 alpha)
 {
+    sInInterpApply = false;
+    sCurrentAlpha = 0.0f;
     sSaved.clear();
     memset(sSavedAt, 0xFF, sizeof(sSavedAt));
     spAppliedCamera = NULL;
@@ -953,6 +1007,8 @@ void ApplySlidesOnly(f32 alpha)
 
 void Restore()
 {
+    sInInterpApply = false;
+    sCurrentAlpha = 0.0f;
     for (s32 i = 0; sArrowsApplied && i < kNumArrows; i++)
     {
         const ArrowRef arrow = ArrowAt(i);
@@ -1014,5 +1070,235 @@ void TakeCounts(u32* pMoved, u32* pJumped, u32* pSnapped)
     sMoved = 0;
     sJumped = 0;
     sSnapped = 0;
+}
+
+void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon)
+{
+    if (!PedInbetweensEnabled() || !pChar || !pChar->mSpritePtr || !gSpritePool)
+    {
+        return;
+    }
+    const Sprite* pSprite = pChar->mSpritePtr;
+    const s32 idx = static_cast<s32>(pSprite - gSpritePool->mPool.mPool);
+    if (idx < 0 || idx >= kNumSprites)
+    {
+        return;
+    }
+
+    PedAnimInfo& info = sPedAnims[idx];
+    const s32 state = pChar->mAnimationState;
+    const s32 charState = pChar->mCharState;
+    const u8 frame = pChar->mAnimationFrame;
+    const u8 timer = static_cast<u8>(pChar->mFrameTimer);
+    const bool stateChanged =
+        (info.mInstanceId != pSprite->mInstanceId || info.mState != state || info.mCharState != charState);
+
+    u8 period = 0;
+    s32 nextId = -1;
+    const Ped* pPed = pChar->mpPed;
+    const u8 weaponOfs = (pPed && pPed->mSelectedWeapon && !bThrowWeapon) ? 37 : 0;
+
+    switch (state)
+    {
+        case Char_Anim_state::Walking_0:
+            period = 3;
+            if (charState == 0)
+            {
+                const u8 nf = frame + 1 > 5 ? 0 : static_cast<u8>(frame + 1);
+                nextId = baseId + 143 + nf;
+            }
+            else
+            {
+                const u8 nf = frame + 1 > 7 ? 0 : static_cast<u8>(frame + 1);
+                nextId = baseId + weaponOfs + nf;
+            }
+            break;
+
+        case Char_Anim_state::Running_1:
+            period = 2;
+            if (charState == 0)
+            {
+                const u8 nf = frame + 1 > 5 ? 0 : static_cast<u8>(frame + 1);
+                nextId = baseId + 135 + nf;
+            }
+            else
+            {
+                const u8 nf = frame + 1 > 7 ? 0 : static_cast<u8>(frame + 1);
+                nextId = baseId + weaponOfs + 8 + nf;
+            }
+            break;
+
+        case Char_Anim_state::Standing_2:
+            if (pPed && pPed->mBf21C.bAttacking == 1)
+            {
+                period = 0;
+            }
+            else if (charState != Char_B4_state::Smoking_35)
+            {
+                period = 9;
+                const u8 nf = frame + 1 > 3 ? 0 : static_cast<u8>(frame + 1);
+                nextId = baseId + 53 + nf;
+            }
+            else
+            {
+                period = frame == 5 ? 41 : 4;
+                if (frame + 1 <= 7)
+                {
+                    nextId = baseId + 57 + (frame + 1);
+                }
+            }
+            break;
+
+        case Char_Anim_state::Punching_4:
+        {
+            period = 3;
+            const u8 nf = frame + 1 > 7 ? 0 : static_cast<u8>(frame + 1);
+            nextId = baseId + (pChar->mVelocity > Fix16(0) ? 123 : 115) + nf;
+            break;
+        }
+
+        case Char_Anim_state::Jumping_5:
+            period = frame == 5 ? 4 : (pPed && pPed->mPlayer ? 3 : 2);
+            if (frame + 1 < 8)
+            {
+                nextId = baseId + 16 + frame + 1;
+            }
+            break;
+
+        case Char_Anim_state::Entering_Car_6:
+        case Char_Anim_state::Carjacking_9:
+            if (pChar->mFlagsBf.bDoorOffsetLarge)
+            {
+                period = 2;
+                if (frame + 1 < 8)
+                {
+                    nextId = baseId + frame + 1;
+                }
+            }
+            else
+            {
+                if (frame == 0)
+                {
+                    period = 6;
+                    nextId = baseId + 25;
+                }
+                else if (frame <= 3)
+                {
+                    period = 4;
+                    nextId = frame == 3 ? (baseId + 32) : (baseId + 24 + frame + 1);
+                }
+                else if (frame <= 7)
+                {
+                    period = 2;
+                    if (frame + 1 < 8)
+                    {
+                        nextId = baseId + 28 + frame + 1;
+                    }
+                }
+                else if (frame >= 9 && frame <= 12)
+                {
+                    period = 3;
+                    nextId = frame == 12 ? (baseId + 32) : (baseId + 19 + frame + 1);
+                }
+            }
+            break;
+
+        case Char_Anim_state::Exiting_Car_7:
+            if (pChar->mFlagsBf.bDoorOffsetLarge)
+            {
+                period = 1;
+                if (frame + 1 < 8)
+                {
+                    nextId = baseId + frame + 1;
+                }
+            }
+            else if (frame <= 3)
+            {
+                period = 4;
+                nextId = frame == 3 ? (baseId + 28) : (baseId + 36 - (frame + 1));
+            }
+            else if (frame <= 7)
+            {
+                period = 2;
+                if (frame + 1 < 8)
+                {
+                    nextId = baseId + 24 + frame + 1;
+                }
+            }
+            break;
+
+        case Char_Anim_state::Normal_Fall_11:
+        case Char_Anim_state::Lethal_Fall_12:
+            period = 2;
+            if (frame < 16)
+            {
+                nextId = baseId + 81 + frame + 1;
+            }
+            break;
+
+        case Char_Anim_state::Knocked_Down_Hit_Front_15:
+        case Char_Anim_state::Knocked_Down_Hit_Behind_16:
+            period = frame > 5 ? 4 : 5;
+            if (frame + 1 <= 7)
+            {
+                nextId = baseId + (state == Char_Anim_state::Knocked_Down_Hit_Front_15 ? 65 : 73) + frame + 1;
+            }
+            break;
+
+        case Char_Anim_state::Electrocuted_17:
+        {
+            period = 4;
+            const u8 nf = frame + 1 > 4 ? 0 : static_cast<u8>(frame + 1);
+            nextId = baseId + 151 + nf;
+            break;
+        }
+
+        default:
+            break;
+    }
+
+    info.mInstanceId = pSprite->mInstanceId;
+    info.mState = state;
+    info.mCharState = charState;
+    info.mFrame = frame;
+    info.mTimer = timer;
+    info.mPeriod = period;
+    info.mSpriteId = curId;
+    info.mNextId = static_cast<s16>(nextId);
+    info.mStateChanged = stateChanged;
+}
+
+s32 PedDrawSubFrame(const Sprite* pSprite, u16 trueSpriteIdx)
+{
+    if (!PedInbetweensEnabled() || !sInInterpApply || !pSprite || !gSpritePool)
+    {
+        return 0;
+    }
+    const s32 idx = static_cast<s32>(pSprite - gSpritePool->mPool.mPool);
+    if (idx < 0 || idx >= kNumSprites)
+    {
+        return 0;
+    }
+    const PedAnimInfo& info = sPedAnims[idx];
+    if (info.mInstanceId != pSprite->mInstanceId || info.mStateChanged || info.mPeriod == 0 || info.mNextId < 0 ||
+        info.mSpriteId != pSprite->mTypeSpriteIdx || info.mTimer >= info.mPeriod)
+    {
+        return 0;
+    }
+    const s32 count = port_GetHiresSubFrameCount(trueSpriteIdx);
+    if (count <= 1)
+    {
+        return 0;
+    }
+    f32 progress = (static_cast<f32>(info.mTimer) + sCurrentAlpha) / static_cast<f32>(info.mPeriod);
+    if (progress < 0.0f)
+    {
+        progress = 0.0f;
+    }
+    else if (progress >= 0.9999f)
+    {
+        progress = 0.9999f;
+    }
+    return static_cast<s32>(progress * static_cast<f32>(count));
 }
 } // namespace PortInterp

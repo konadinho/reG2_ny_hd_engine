@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-15).
 #define FIX16_POINT_ZERO kFP16Zero_6FD9E4
 #include "ped_death_cause.hpp"
 #include "ped_jump_over_mode.hpp"
@@ -8,7 +9,8 @@
 #include "voice_line.hpp"
 #include "char.hpp"
 #if defined(GTA2_PORT)
-// Port: TWIN STICK walking.
+// Port: TWIN STICK walking & P13 ped in-between animation tracking.
+#include "../port/src/interpolation.hpp"
 #include "../port/src/twin_stick.hpp"
 #endif
 #include "CarAI.hpp"
@@ -1442,6 +1444,9 @@ void Char::UpdateAnimState()
                                                  mJumpBaseZ);
                     }
                     mSpritePtr->set_id_lazy(landId);
+#if defined(GTA2_PORT)
+                    PortInterp::RecordPedAnim(this, baseId, landId, bThrowWeapon);
+#endif
                     return;
                 }
 
@@ -1506,6 +1511,9 @@ void Char::UpdateAnimState()
             }
             mSpritePtr->set_id_lazy(197);
             mSpritePtr->set_id_lazy(jumpId);
+#if defined(GTA2_PORT)
+            PortInterp::RecordPedAnim(this, baseId, jumpId, bThrowWeapon);
+#endif
 
             if (static_cast<u8>(mJumpScaleCounter) < 12)
             {
@@ -1652,6 +1660,9 @@ void Char::UpdateAnimState()
     }
 
     mSpritePtr->set_id_lazy(newId);
+#if defined(GTA2_PORT)
+    PortInterp::RecordPedAnim(this, baseId, newId, bThrowWeapon);
+#endif
 }
 
 MATCH_FUNC(0x548590)

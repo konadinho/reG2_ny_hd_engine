@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-15).
 #include "settings.hpp"
 #include <stdlib.h>
 #include "frame_loop.hpp"
@@ -37,6 +37,7 @@ void port_SetLampHemisphere(bool enabled);
 void port_SetHiresTextures(bool enabled);
 void port_SetEmissive(bool enabled);
 void port_SetSpriteSpecular(bool enabled);
+void port_SetPedInbetweens(bool enabled);
 int port_MaxMsaaSamples();
 unsigned port_RegistryGeneration();
 void port_ApplyVsync();
@@ -1730,6 +1731,7 @@ void ApplyRenderOptions()
     port_SetHiresTextures(gRegistry.Get_Screen_Setting("gl_hires_textures", 0) != 0);
     port_SetEmissive(gRegistry.Get_Screen_Setting("gl_emissive", 0) != 0);
     port_SetSpriteSpecular(gRegistry.Get_Screen_Setting("gl_sprite_specular", 0) != 0);
+    port_SetPedInbetweens(gRegistry.Get_Screen_Setting("gl_ped_inbetweens", 0) != 0);
 #endif
 }
 
