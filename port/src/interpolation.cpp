@@ -1142,10 +1142,8 @@ void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon)
             else
             {
                 period = frame == 5 ? 41 : 4;
-                if (frame + 1 <= 7)
-                {
-                    nextId = baseId + 57 + (frame + 1);
-                }
+                // The last smoking frame leads back to standing, so its in-betweens are drawn too.
+                nextId = frame + 1 <= 7 ? baseId + 57 + (frame + 1) : baseId + 53;
             }
             break;
 

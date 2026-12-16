@@ -22,6 +22,10 @@
 #include "winmain.hpp"
 
 #if defined(GTA2_PORT_SDL)
+bool port_HasHiresSprite(u16 trueSpriteIdx);
+#endif
+
+#if defined(GTA2_PORT_SDL)
 #include <SDL3/SDL.h>
 bool port_TwinStickInput(float* pMoveX, float* pMoveY, float* pAimX, float* pAimY);
 void port_MousePos(float* pX, float* pY);
@@ -725,6 +729,13 @@ bool DrawLegs(const Sprite* pSprite, STexture*, u32 flags, const Vert* pVerts, s
     {
         return false;
     }
+#if defined(GTA2_PORT_SDL)
+    // HD peds: the leg split is cut from the original 8-bit frame, so keep the whole HD walk frame instead.
+    if (port_HasHiresSprite(gGtx_0x106C->GetSpriteTrueIndex(pSprite->mSpriteTypeEnum, pSprite->mTypeSpriteIdx)))
+    {
+        return false;
+    }
+#endif
     // The walk and run frames: 0 to 15 from the body's first sprite, 37 to 52 with a weapon (Char::UpdateAnimState).
     const s32 idx = pSprite->mTypeSpriteIdx;
     const s32 body = idx >= 316 ? 316 : (idx >= 158 ? 158 : 0);

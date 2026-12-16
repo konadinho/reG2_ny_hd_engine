@@ -64,6 +64,8 @@ struct TexData
     RTexture* mSubTex[2][kMaxSubFrames - 1];
     bool mSubDirty[2][kMaxSubFrames - 1];
     bool mSubHires[2][kMaxSubFrames - 1];
+    // Quad growth (width, height) of an oversize HD sprite, per variant and sub-frame (0 = base).
+    f32 mGrow[2][kMaxSubFrames][2];
 };
 
 struct ImageEntry
@@ -405,22 +407,23 @@ bool TryApplyHiresPedZones(const std::string& style, const HiresSpriteMeta& meta
         f32 outLo;
         f32 outHi;
     };
-    static const ZoneIndices kTable[11] = {
+    static const ZoneIndices kTable[12] = {
         { 0, 0, 0.0f, 1.0f },
-        { kZ1, (s32)sizeof(kZ1), 0.14f, 0.94f },
-        { kZ2, (s32)sizeof(kZ2), 0.16f, 0.92f },
-        { kZ3, (s32)sizeof(kZ3), 0.14f, 0.90f },
-        { kZ4, (s32)sizeof(kZ4), 0.14f, 0.90f },
-        { kZ5, (s32)sizeof(kZ5), 0.18f, 0.95f },
-        { kZ6, (s32)sizeof(kZ6), 0.20f, 0.94f },
-        { kZ7, (s32)sizeof(kZ7), 0.18f, 0.95f },
-        { kZ8, (s32)sizeof(kZ8), 0.22f, 0.95f },
+        { kZ1, (s32)sizeof(kZ1), 0.20f, 0.64f },
+        { kZ2, (s32)sizeof(kZ2), 0.06f, 0.74f },
+        { kZ3, (s32)sizeof(kZ3), 0.06f, 0.70f },
+        { kZ4, (s32)sizeof(kZ4), 0.08f, 0.74f },
+        { kZ5, (s32)sizeof(kZ5), 0.18f, 0.88f },
+        { kZ6, (s32)sizeof(kZ6), 0.08f, 0.90f },
+        { kZ7, (s32)sizeof(kZ7), 0.08f, 0.68f },
+        { kZ8, (s32)sizeof(kZ8), 0.10f, 0.90f },
         { kZ9, (s32)sizeof(kZ9), 0.20f, 0.92f },
         { kZ10, (s32)sizeof(kZ10), 0.14f, 0.88f },
+        { kZ8, (s32)sizeof(kZ8), 0.15f, 0.70f }, // civilian hair: the vanilla head uses 242..246
     };
 
     const size_t nPx = (size_t)hdW * hdH;
-    std::vector<f32> zoneLums[11];
+    std::vector<f32> zoneLums[12];
     for (size_t i = 0; i < nPx; i++)
     {
         const u32 px = pixels[i];
@@ -431,7 +434,7 @@ bool TryApplyHiresPedZones(const std::string& style, const HiresSpriteMeta& meta
         const u32 zm = zoneMap[i];
         const u32 z = zm & 0xFFu;
         const u32 w8 = (zm >> 8) & 0xFFu;
-        if (z == 0 || z > 10 || w8 == 0)
+        if (z == 0 || z > 11 || w8 == 0)
         {
             continue;
         }
@@ -439,10 +442,10 @@ bool TryApplyHiresPedZones(const std::string& style, const HiresSpriteMeta& meta
         zoneLums[z].push_back((0.299f * r + 0.587f * g + 0.114f * b) / 255.0f);
     }
 
-    std::vector<PedZoneRgb> ramps[11];
-    f32 vLo[11] = {}, vHi[11] = {};
-    bool skipZone[11] = {};
-    for (s32 z = 1; z <= 10; z++)
+    std::vector<PedZoneRgb> ramps[12];
+    f32 vLo[12] = {}, vHi[12] = {};
+    bool skipZone[12] = {};
+    for (s32 z = 1; z <= 11; z++)
     {
         if (zoneLums[z].empty())
         {
@@ -509,7 +512,7 @@ bool TryApplyHiresPedZones(const std::string& style, const HiresSpriteMeta& meta
         const u32 zm = zoneMap[i];
         const u32 z = zm & 0xFFu;
         const f32 m = ((zm >> 8) & 0xFFu) / 255.0f;
-        if (z == 0 || z > 10 || skipZone[z] || m <= 0.0f || ramps[z].empty())
+        if (z == 0 || z > 11 || skipZone[z] || m <= 0.0f || ramps[z].empty())
         {
             continue;
         }
@@ -944,7 +947,52 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
 }
 
 // Converts on first use: the game registers textures whose pixels are only valid later (or never).
-RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHires = 0)
+// Sprites listed in data/hires/<style>/oversize.txt (one index per line) may have HD PNGs larger or smaller
+// than 4x the vanilla frame. They are drawn at 4 texels per original pixel, centred where the frame would be, so
+// a pose does not have to be squeezed into every frame's own size. Only the picture changes, not the sprite.
+static void HiresGrow(STexture* pTexture, s32 hdW, s32 hdH, f32* pGrow)
+{
+    pGrow[0] = pGrow[1] = 1.0f;
+    if (!gGameStyleCache)
+    {
+        return;
+    }
+    auto bankIt = gHiresBanks.find(gGameStyleCache);
+    if (bankIt == gHiresBanks.end() || bankIt->second.mStyle.empty())
+    {
+        return;
+    }
+    auto spIt = bankIt->second.mSpriteByPtr.find(pTexture->field_14_original_pixel_data_ptr);
+    if (spIt == bankIt->second.mSpriteByPtr.end())
+    {
+        return;
+    }
+    static std::unordered_map<std::string, std::unordered_set<u32>> sLists;
+    const std::string& style = bankIt->second.mStyle;
+    auto listIt = sLists.find(style);
+    if (listIt == sLists.end())
+    {
+        std::unordered_set<u32> ids;
+        if (FILE* f = fopen(("data/hires/" + style + "/oversize.txt").c_str(), "r"))
+        {
+            unsigned id = 0;
+            while (fscanf(f, "%u", &id) == 1)
+            {
+                ids.insert(id);
+            }
+            fclose(f);
+        }
+        listIt = sLists.insert(std::make_pair(style, ids)).first;
+    }
+    const HiresSpriteMeta& meta = bankIt->second.mSprites[spIt->second];
+    if (listIt->second.count(meta.mIdx) && meta.mW && meta.mH)
+    {
+        pGrow[0] = (f32)hdW / (4.0f * meta.mW);
+        pGrow[1] = (f32)hdH / (4.0f * meta.mH);
+    }
+}
+
+RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHires = 0, f32* pGrow = 0)
 {
     TexData* pData = Data(pTexture);
     if (!pData || !gRenderer)
@@ -988,6 +1036,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem, 0, subFrame))
             {
                 pData->mSubHires[variant][sIdx] = true;
+                HiresGrow(pTexture, hdW, hdH, pData->mGrow[variant][subFrame]);
                 const RMipmaps mip = variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE;
                 gRenderer->UploadTexture(pData->mSubTex[variant][sIdx], hdW, hdH, &hdPixels[0], mip);
                 gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 0, 0, 0, 0, RMIP_NONE);
@@ -1005,6 +1054,11 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             if (pIsHires)
             {
                 *pIsHires = true;
+            }
+            if (pGrow)
+            {
+                pGrow[0] = pData->mGrow[variant][subFrame][0];
+                pGrow[1] = pData->mGrow[variant][subFrame][1];
             }
             return pData->mSubTex[variant][sIdx];
         }
@@ -1034,6 +1088,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
         else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem, &dmgMask))
         {
             pData->mHires = true;
+            HiresGrow(pTexture, hdW, hdH, pData->mGrow[variant][0]);
             const RMipmaps mip = variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE;
             gRenderer->UploadTexture(pData->mTex[variant], hdW, hdH, &hdPixels[0], mip);
             bool hasEm = false;
@@ -1530,9 +1585,49 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
 
     RTexture* pTex = pOwn;
     bool isHires = false;
+    f32 grow[2] = {1.0f, 1.0f};
     if (!pTex && pTexture)
     {
-        pTex = Resolve(pTexture, (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque, gDrawSubFrame, &isHires);
+        pTex = Resolve(pTexture, (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque, gDrawSubFrame, &isHires, grow);
+    }
+    // Oversize HD sprite: stretch the quad about its centre for this draw only; the game's corners are put back.
+    struct RestoreCorners
+    {
+        Vert* mVerts = 0;
+        f32 mXy[8];
+        ~RestoreCorners()
+        {
+            for (s32 i = 0; mVerts && i < 4; i++)
+            {
+                mVerts[i].x = mXy[i * 2];
+                mVerts[i].y = mXy[i * 2 + 1];
+            }
+        }
+    } restore;
+    if (isHires && count == 4 && (grow[0] != 1.0f || grow[1] != 1.0f) && grow[0] > 0.0f && grow[1] > 0.0f)
+    {
+        restore.mVerts = pVerts;
+        f32 cx = 0.0f, cy = 0.0f;
+        for (s32 i = 0; i < 4; i++)
+        {
+            restore.mXy[i * 2] = pVerts[i].x;
+            restore.mXy[i * 2 + 1] = pVerts[i].y;
+            cx += pVerts[i].x * 0.25f;
+            cy += pVerts[i].y * 0.25f;
+        }
+        // Edge 0-1 runs along the texture's width unless the UVs are turned a quarter.
+        const bool alongU = pVerts[0].u != pVerts[1].u;
+        const f32 g01 = alongU ? grow[0] : grow[1];
+        const f32 g03 = alongU ? grow[1] : grow[0];
+        const f32 ax = (pVerts[1].x - pVerts[0].x) * 0.5f * g01, ay = (pVerts[1].y - pVerts[0].y) * 0.5f * g01;
+        const f32 bx = (pVerts[3].x - pVerts[0].x) * 0.5f * g03, by = (pVerts[3].y - pVerts[0].y) * 0.5f * g03;
+        static const f32 kA[4] = {-1.0f, 1.0f, 1.0f, -1.0f};
+        static const f32 kB[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
+        for (s32 i = 0; i < 4; i++)
+        {
+            pVerts[i].x = cx + kA[i] * ax + kB[i] * bx;
+            pVerts[i].y = cy + kA[i] * ay + kB[i] * by;
+        }
     }
     const f32 texW = pTexture && pTexture->field_E_width ? (f32)pTexture->field_E_width : 1.0f;
     const f32 texH = pTexture && pTexture->field_10_height ? (f32)pTexture->field_10_height : 1.0f;
@@ -2158,6 +2253,22 @@ void port_SetPedInbetweens(bool enabled)
 void port_SetDrawSubFrame(s32 subIdx)
 {
     gDrawSubFrame = (subIdx > 0 && subIdx < kMaxSubFrames) ? subIdx : 0;
+}
+
+bool port_HasHiresSprite(u16 trueSpriteIdx)
+{
+    if (!gHiresTextures || !gGameStyleCache)
+    {
+        return false;
+    }
+    auto it = gHiresBanks.find(gGameStyleCache);
+    if (it == gHiresBanks.end() || it->second.mStyle.empty())
+    {
+        return false;
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx);
+    return HiresFileExists(path);
 }
 
 s32 port_GetHiresSubFrameCount(u16 trueSpriteIdx)
