@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for nyc1999 (2026-12-16).
 // Backend interface between the gbh_* layer (render DLL) and the OpenGL core (video DLL).
 // Both sides are built by the same compiler, so a plain virtual interface is safe across the DLLs.
 #pragma once
@@ -17,7 +17,8 @@ struct RVertex
     f32 shade;
     f32 lit;
     // Ambient occlusion (SetOcclusion) at the world position, wx, wy, wz: the share of the colour it darkens,
-    // 0 for none. With per pixel lighting, any value above 0 lets the shader split the light itself.
+    // 0 for none. With per pixel lighting, any value above 0 lets the shader split the light itself. Above 0 also
+    // marks a draw with world positions for SUN SHADOWS (1 with ambient occlusion off).
     f32 ao;
 };
 
@@ -109,6 +110,11 @@ class IRenderer
     // Ambient occlusion: the map's blocks, width x height x depth bytes (x fastest, 255 solid) of one world
     // unit each, and how much of the ambient light the most occluded surfaces lose (0 off; NULL cells keep the last).
     virtual void SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength) = 0;
+    // SUN SHADOWS (P15): the map's blocks as SetOcclusion takes them, NULL to drop them; and the sun: the unit vector
+    // toward it (map space, x east, y south, z up), its share of the day's light (0 off) and what the ambient light is
+    // multiplied by in full shade. Draws with world positions (RVertex::ao above 0) take the shade.
+    virtual void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth) { (void)pCells, (void)width, (void)height, (void)depth; }
+    virtual void SetSun(const f32* pDir, f32 share, const f32* pShade) { (void)pDir, (void)share, (void)pShade; }
 
     // Stats exposed through gbh_GetGlobals.
     virtual u32 GetDrawCallCount() const = 0;

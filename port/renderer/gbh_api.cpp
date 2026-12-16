@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for nyc1999 (2026-12-16).
 // gbh_* render API on top of IRenderer. Logic ported from GTA2Hax d3ddll.cpp; portable C++.
 #include "gbh_api.hpp"
 #include "port_exports.hpp"
@@ -117,6 +117,12 @@ const void* gpGameVerts[2];
 const u8* gpAoCells;
 s32 gAoSize[3];
 bool gAoResend;
+// SUN SHADOWS (port_SetSunVolume, port_SetSun): the blocks last given, sent again to a new renderer as gpAoCells are,
+// and the sun's share of the day's light, 0 off.
+const u8* gpSunCells;
+s32 gSunSize[3];
+bool gSunResend;
+f32 gSunShare;
 f32 gWindow[4];
 s32 gScreenTable[1700];
 u32 gTextureId;
@@ -1682,6 +1688,9 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     // Ambient occlusion needs world positions: those of FLAG_LIGHTING draws, and the game's tiles and sprites at NOON.
     const bool occluded = gAoStrength > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
                           !softShadow && !(flags & FLAG_INTERNAL_BLIT);
+    // SUN SHADOWS: the same draws, by their world positions.
+    const bool sunlit = gSunShare > 0.0f && gpSunCells && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
+                        !softShadow && !(flags & FLAG_INTERNAL_BLIT);
     f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     u32 unlit[4];
     const u32 numNear = lit || (shadowLit && !perPixel) ? NearLights(pVerts + 4, count) : 0;
@@ -1775,7 +1784,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
             rv[i].shade = 0.0f;
             rv[i].lit = 0.0f;
         }
-        if (perPixel || occluded)
+        if (perPixel || occluded || sunlit)
         {
             rv[i].wx = pVerts[i + 4].x;
             rv[i].wy = pVerts[i + 4].y;
@@ -1785,7 +1794,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         {
             rv[i].wx = rv[i].wy = rv[i].wz = 0.0f;
         }
-        rv[i].ao = occluded ? aoShare[i] : 0.0f;
+        rv[i].ao = occluded ? aoShare[i] : (sunlit ? 1.0f : 0.0f);
     }
     RVertex tris[6];
     s32 n = 3;
@@ -1892,6 +1901,7 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
     gRenderer = pHeader->mRenderer;
     gFlipCounter = pHeader->mFlipCounter;
     gAoResend = gpAoCells != NULL;
+    gSunResend = gpSunCells != NULL;
     gDayEnvAttempted = false;
     gCmd.Init("gl");
     return 1;
@@ -1901,6 +1911,7 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
 void port_GbhContextRestored()
 {
     gAoResend = gpAoCells != NULL;
+    gSunResend = gpSunCells != NULL;
     gDayEnvAttempted = false;
 }
 
@@ -1948,6 +1959,11 @@ GBH_EXPORT void GTA2_CC gbh_BeginScene()
         {
             gAoResend = false;
             gRenderer->SetOcclusion(gpAoCells, gAoSize[0], gAoSize[1], gAoSize[2], gAoStrength);
+        }
+        if (gSunResend)
+        {
+            gSunResend = false;
+            gRenderer->SetSunVolume(gpSunCells, gSunSize[0], gSunSize[1], gSunSize[2]);
         }
         gRenderer->BeginScene();
     }
@@ -2513,6 +2529,28 @@ void port_SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 s
     if (gRenderer)
     {
         gRenderer->SetOcclusion(pCells, width, height, depth, strength);
+    }
+}
+
+// SUN SHADOWS (port/src/ambient_occlusion.cpp): the map's blocks as port_SetOcclusion takes them; NULL drops them.
+void port_SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth)
+{
+    gpSunCells = pCells;
+    gSunSize[0] = width, gSunSize[1] = height, gSunSize[2] = depth;
+    if (gRenderer)
+    {
+        gRenderer->SetSunVolume(pCells, width, height, depth);
+    }
+}
+
+// SUN SHADOWS (port/src/day_night.cpp), once a frame while on: the unit vector toward the sun in map space, its share
+// of the day's light (0 off) and the ambient light's factor in full shade.
+void port_SetSun(const f32* pDir, f32 share, const f32* pShade)
+{
+    gSunShare = share;
+    if (gRenderer)
+    {
+        gRenderer->SetSun(pDir, share, pShade);
     }
 }
 

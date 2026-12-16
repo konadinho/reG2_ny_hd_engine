@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-16).
 #include "ambient_occlusion.hpp"
 #include "Globals.hpp"
 #include "block_face.hpp"
@@ -8,6 +9,7 @@
 
 #if defined(GTA2_PORT_SDL)
 void port_SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength);
+void port_SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
 void port_SetGameVerts(const void* pTileVerts, const void* pSpriteVerts);
 #endif
 EXTERN_GLOBAL_ARRAY(Vert, gTileVerts, 8);
@@ -31,7 +33,8 @@ u8 sCells[kDepth][kSize][kSize];
 u8 sRow[kDepth][kSize];
 const void* spBlocks;
 s32 sNextRow;
-bool sOn; // the renderer has the map's volume
+bool sOn;    // the renderer has the map's volume
+bool sSunOn; // and for SUN SHADOWS
 
 bool HasFace(u16 word)
 {
@@ -103,17 +106,27 @@ void ClassifyRow(s32 y, u8 (*pRows)[kSize])
 
 void Update()
 {
-    if (!PortSettings::AmbientOcclusion())
+    // SUN SHADOWS walk the same volume: it is kept while either is on.
+    const bool ao = PortSettings::AmbientOcclusion();
+    const bool sun = PortSettings::SunShadows();
+    if (!ao && sOn)
+    {
+        sOn = false;
+#if defined(GTA2_PORT_SDL)
+        port_SetOcclusion(NULL, 0, 0, 0, 0.0f);
+#endif
+    }
+    if (!sun && sSunOn)
+    {
+        sSunOn = false;
+#if defined(GTA2_PORT_SDL)
+        port_SetSunVolume(NULL, 0, 0, 0);
+#endif
+    }
+    if (!ao && !sun)
     {
         // Off: the volume is read again from the map when it is turned back on.
-        if (sOn)
-        {
-            sOn = false;
-            spBlocks = NULL;
-#if defined(GTA2_PORT_SDL)
-            port_SetOcclusion(NULL, 0, 0, 0, 0.0f);
-#endif
-        }
+        spBlocks = NULL;
         return;
     }
     if (!gMap_0x370 || !gMap_0x370->mpDmap || !gMap_0x370->mpDmap->mBlock)
@@ -151,12 +164,20 @@ void Update()
         }
     }
 #if defined(GTA2_PORT_SDL)
-    if (changed)
+    if (changed || (ao && !sOn) || (sun && !sSunOn))
     {
         // The renderer knows the map's tiles and the sprites by these arrays when LIGHTING (NOON) flags none of them.
         port_SetGameVerts(gTileVerts, gSpriteVerts);
-        port_SetOcclusion(&sCells[0][0][0], kSize, kSize, kDepth, kStrength);
-        sOn = true;
+        if (ao && (changed || !sOn))
+        {
+            port_SetOcclusion(&sCells[0][0][0], kSize, kSize, kDepth, kStrength);
+            sOn = true;
+        }
+        if (sun && (changed || !sSunOn))
+        {
+            port_SetSunVolume(&sCells[0][0][0], kSize, kSize, kDepth);
+            sSunOn = true;
+        }
     }
 #else
     (void)changed;

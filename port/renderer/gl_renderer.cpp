@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for nyc1999 (2026-12-16).
 #include "gl_renderer.hpp"
 #include <algorithm>
 #include <math.h>
@@ -149,6 +149,12 @@ const char* kSceneFS =
     "uniform vec3 uAoGrid;\n"
     "uniform float uAo;\n"
     "uniform int uAoDebug;\n"
+    "uniform highp sampler2D uSunSpans;\n"
+    "uniform float uSun;\n"     // the sun's share of the day's light, 0 off
+    "uniform vec3 uSunDir;\n"   // toward the sun
+    "uniform vec4 uSunGrid;\n"  // the map's size, the top of its highest block
+    "uniform vec3 uSunShade;\n" // the ambient light's factor in full shade
+    "uniform int uSunDebug;\n"
     "uniform sampler2D uEmissive;\n"
     "uniform int uHasEmissive;\n"
     "uniform float uNight;\n"
@@ -261,6 +267,46 @@ const char* kSceneFS =
     "    }\n"
     "    return 1.0 - uAo * occ;\n"
     "}\n"
+    // SUN SHADOWS: how much of the sun reaches the pixel, 1 in the sun, 0 in shade. The ray from just off the surface
+    // toward the sun is walked column by column over the map (an exact grid walk, so no column is stepped over). Each
+    // column holds its highest run of solid blocks (uSunSpans: its bottom, its top and its solidity, from SetSunVolume);
+    // the length of ray inside it, times its solidity, over a width that grows with the distance, adds to the shade:
+    // a ray that only grazes a roof's edge or a wall's corner shades a little, so the shade's edges are soft, the more so
+    // the further the block that casts it. In the pixel's own column only a run wholly above it counts (a bridge), so
+    // roofs, streets and walls do not shade themselves. The walk ends 8 blocks out or above the highest block.
+    "float SunLight(vec3 dx, vec3 dy)\n"
+    "{\n"
+    "    vec3 n = cross(dx, dy);\n"
+    "    n = dot(n, n) > 1e-24 ? normalize(n) : vec3(0.0, 0.0, 1.0);\n"
+    "    vec3 p = vWorld + n * 0.02;\n"
+    "    vec3 d = uSunDir;\n"
+    "    float reach = min(8.0, (uSunGrid.w - p.z) / d.z);\n"
+    "    ivec2 c = ivec2(floor(p.xy));\n"
+    "    ivec2 s = ivec2(d.x < 0.0 ? -1 : 1, d.y < 0.0 ? -1 : 1);\n"
+    "    vec2 delta = 1.0 / max(abs(d.xy), vec2(1e-4));\n"
+    "    vec2 f = p.xy - floor(p.xy);\n"
+    "    vec2 next = vec2(d.x < 0.0 ? f.x : 1.0 - f.x, d.y < 0.0 ? f.y : 1.0 - f.y) * delta;\n"
+    "    ivec2 grid = ivec2(uSunGrid.xy);\n"
+    "    float t = 0.0;\n"
+    "    float sum = 0.0;\n"
+    "    for (int i = 0; i < 24; i++)\n"
+    "    {\n"
+    "        if (t >= reach || any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, grid))) break;\n"
+    "        float t1 = min(min(next.x, next.y), reach);\n"
+    "        vec3 span = texelFetch(uSunSpans, c, 0).rgb * 255.0;\n"
+    "        if (span.z > 0.5 && (i > 0 || span.x > p.z))\n"
+    "        {\n"
+    "            float a = max(t, (span.x - p.z) / d.z);\n"
+    "            float b = min(t1, (span.y - p.z) / d.z);\n"
+    "            sum += max(b - a, 0.0) * span.z / (255.0 * (0.05 + 0.03 * t));\n"
+    "            if (sum >= 1.0) break;\n"
+    "        }\n"
+    "        t = t1;\n"
+    "        if (next.x <= next.y) { c.x += s.x; next.x += delta.x; }\n"
+    "        else { c.y += s.y; next.y += delta.y; }\n"
+    "    }\n"
+    "    return 1.0 - clamp(sum, 0.0, 1.0);\n"
+    "}\n"
     "void main()\n"
     "{\n"
     "    vec3 worldDx = dFdx(vWorld);\n"
@@ -301,19 +347,25 @@ const char* kSceneFS =
     "    }\n"
     "    vec4 c = vCol;\n"
     "    float ao = uAo > 0.0 && vAo > 0.0 ? Occlusion(worldDx, worldDy) : 1.0;\n"
+    // SUN SHADOWS take the sun's share of the ambient light; the sky's stays, a little bluer. Not the lights.
+    "    vec3 sun = vec3(1.0);\n"
+    "    if (uSun > 0.0 && vAo > 0.0 && uAdditive == 0 && t.a > 0.004) sun = mix(uSunShade, vec3(1.0), SunLight(worldDx, worldDy));\n"
     "    if (uPerPixel != 0 && vLit > 0.5)\n"
     "    {\n"
     // Ambient occlusion takes the ambient light and a quarter of the lights' (kAoOfLights in gbh_api.cpp). A tinted
     // particle (lit 2, FLAG_TINTED) has its colour multiplied by the ambient light too, takes twice the lights (they
     // light it through, not only its surface) and may be lit up to 3 times its colour (overbright, as Quake 3's).
-    "        c = vec4(min((vShade * vUnlit.rgb * 255.0 * LightSum(vLit > 1.5 ? 1.0 : 0.0, gNorm) * (vLit > 1.5 ? 2.0 : 1.0) * mix(1.0, ao, 0.25) + uAmbient * ao * (1.0 - (vLit > 1.5 ? 1.0 : uUnlitAmbient) * (1.0 - vUnlit.rgb))) / 255.0, vec3(vLit > 1.5 ? 3.0 : 1.0)), vUnlit.a);\n"
+    "        c = vec4(min((vShade * vUnlit.rgb * 255.0 * LightSum(vLit > 1.5 ? 1.0 : 0.0, gNorm) * (vLit > 1.5 ? 2.0 : 1.0) * mix(1.0, ao, 0.25) + uAmbient * ao * sun * (1.0 - (vLit > 1.5 ? 1.0 : uUnlitAmbient) * (1.0 - vUnlit.rgb))) / 255.0, vec3(vLit > 1.5 ? 3.0 : 1.0)), vUnlit.a);\n"
     "    }\n"
     "    else\n"
     "    {\n"
     "        c.rgb *= 1.0 - (1.0 - ao) * vAo;\n"
+    "        c.rgb *= sun;\n"
     "    }\n"
     "    oColor = t * c;\n"
     "    if (uAoDebug != 0 && vAo > 0.0) oColor.rgb = vec3(ao) * t.a;\n"
+    // GTA2_SUN_DEBUG=1: the sun reaching each pixel in grey; 2: the world position (x, y in blocks, z in eighths).
+    "    if (uSunDebug != 0 && uSun > 0.0 && vAo > 0.0) oColor.rgb = (uSunDebug == 1 ? vec3(SunLight(worldDx, worldDy)) : vec3(fract(vWorld.xy), vWorld.z / 8.0)) * t.a;\n"
     "    if (uPerPixel != 0 && vLit > 0.5) oColor.rgb += min(gHaze, vec3(0.3)) * t.a;\n"
     "    vec3 emissive = vec3(0.0);\n"
     "    if (uHasEmissive != 0 && uNight > 0.001)\n"
@@ -491,6 +543,8 @@ const s32 kEmissiveUnit = 7;
 const s32 kGlossUnit = 8;
 const s32 kNormalUnit = 9;
 const s32 kDayEnvUnit = 10;
+// SUN SHADOWS: the map's blocks (SetSunVolume).
+const s32 kSunUnit = 11;
 const s32 kLightIndexWidth = 1024;
 const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
 const GLenum kTextureMaxAnisotropy = 0x84FE;
@@ -751,6 +805,12 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         gl.glUniform1i(mUniGloss, kGlossUnit);
         gl.glUniform1i(mUniNormal, kNormalUnit);
         gl.glUniform1i(mUniDayEnv, kDayEnvUnit);
+        gl.glUniform1i(gl.glGetUniformLocation(mProgram, "uSunSpans"), kSunUnit);
+        mUniSun = gl.glGetUniformLocation(mProgram, "uSun");
+        mUniSunDir = gl.glGetUniformLocation(mProgram, "uSunDir");
+        mUniSunShade = gl.glGetUniformLocation(mProgram, "uSunShade");
+        mUniSunGrid = gl.glGetUniformLocation(mProgram, "uSunGrid");
+        mUniSunDebug = gl.glGetUniformLocation(mProgram, "uSunDebug");
     }
     GLuint posts[4] = {mPresentProgram, mDownProgram, mBlurProgram, mComposeProgram};
     for (int i = 0; i < 4; i++)
@@ -916,6 +976,9 @@ void GLRenderer::Shutdown()
     mAoTex[0] = mAoTex[1] = 0;
     mAoFbo = 0;
     mAoGrid[0] = mAoGrid[1] = mAoGrid[2] = 1;
+    gl.glDeleteTextures(1, &mSunTex);
+    mSunTex = 0;
+    mSunVolume = false;
     gl.glDeleteTextures(1, &mSurfaceTex);
     gl.glDeleteSamplers(1, &mSamplerNearest);
     gl.glDeleteSamplers(1, &mSamplerLinear);
@@ -1728,6 +1791,80 @@ void GLRenderer::SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth
     BindTarget();
 }
 
+void GLRenderer::SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth)
+{
+    if (!mReady)
+    {
+        return;
+    }
+    Flush();
+    mStateValid = false;
+    mSunVolume = pCells != NULL;
+    if (!pCells)
+    {
+        return;
+    }
+    if (!mSunTex)
+    {
+        gl.glGenTextures(1, &mSunTex);
+    }
+    // Each column's highest run of blocks that are any solid: its bottom and top level and its most solid block's value.
+    // The rays walk the columns only, not the levels, and stop above the highest block.
+    const size_t level = (size_t)width * height;
+    mSunSpans.assign(level * 4, 0);
+    s32 top = 0;
+    for (size_t i = 0; i < level; i++)
+    {
+        s32 z = depth - 1;
+        while (z >= 0 && !pCells[z * level + i])
+        {
+            z--;
+        }
+        if (z < 0)
+        {
+            continue;
+        }
+        const s32 spanTop = z + 1;
+        u8 solid = 0;
+        while (z >= 0 && pCells[z * level + i])
+        {
+            solid = pCells[z * level + i] > solid ? pCells[z * level + i] : solid;
+            z--;
+        }
+        mSunSpans[i * 4 + 0] = (u8)(z + 1);
+        mSunSpans[i * 4 + 1] = (u8)spanTop;
+        mSunSpans[i * 4 + 2] = solid;
+        top = spanTop > top ? spanTop : top;
+    }
+    gl.glActiveTexture(GL_TEXTURE0 + kSunUnit);
+    gl.glBindTexture(GL_TEXTURE_2D, mSunTex);
+    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, &mSunSpans[0]);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    gl.glActiveTexture(GL_TEXTURE0);
+    mSunGrid[0] = width, mSunGrid[1] = height, mSunGrid[2] = depth;
+    mSunTop = top;
+}
+
+void GLRenderer::SetSun(const f32* pDir, f32 share, const f32* pShade)
+{
+    if (!mReady || (share == mSunShare && (share <= 0.0f || (!memcmp(pDir, mSunDir, sizeof(mSunDir)) && !memcmp(pShade, mSunShade, sizeof(mSunShade))))))
+    {
+        return;
+    }
+    Flush();
+    mStateValid = false;
+    mSunShare = share;
+    if (share > 0.0f)
+    {
+        memcpy(mSunDir, pDir, sizeof(mSunDir));
+        memcpy(mSunShade, pShade, sizeof(mSunShade));
+    }
+}
+
 void GLRenderer::ApplyState(u32 state)
 {
     if (mStateValid && state == mAppliedState)
@@ -1769,6 +1906,16 @@ void GLRenderer::ApplyState(u32 state)
         gl.glUniform1f(mUniNight, mNight);
         gl.glUniform1i(mUniDayReflections, mOptions.mDayReflections ? 1 : 0);
         gl.glUniform1i(mUniSpriteSpecular, mOptions.mSpriteSpecular ? 1 : 0);
+        const bool sun = mSunVolume && mSunShare > 0.0f;
+        gl.glUniform1f(mUniSun, sun ? mSunShare : 0.0f);
+        if (sun)
+        {
+            gl.glUniform3f(mUniSunDir, mSunDir[0], mSunDir[1], mSunDir[2]);
+            gl.glUniform3f(mUniSunShade, mSunShade[0], mSunShade[1], mSunShade[2]);
+            gl.glUniform4f(mUniSunGrid, (f32)mSunGrid[0], (f32)mSunGrid[1], (f32)mSunGrid[2], (f32)mSunTop);
+            static const char* sSunDebug = getenv("GTA2_SUN_DEBUG");
+            gl.glUniform1i(mUniSunDebug, sSunDebug ? atoi(sSunDebug) : 0);
+        }
     }
     gl.glBindSampler(0, (state & kStateMipmap) ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
     if (state & RS_PIXEL_EXACT)
@@ -1819,7 +1966,8 @@ void GLRenderer::Flush()
         mBatch.clear();
         return;
     }
-    const int scene = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive || mOptions.mSpriteSpecular || mOptions.mDayReflections) ? 1 : 0;
+    const int scene = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive || mOptions.mSpriteSpecular || mOptions.mDayReflections ||
+                                   (mSunVolume && mSunShare > 0.0f)) ? 1 : 0;
     if (scene != mActiveScene)
     {
         mActiveScene = scene;

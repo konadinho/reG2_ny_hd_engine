@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for nyc1999 (2026-12-16).
 // Portable OpenGL 3.3 core renderer: logical size offscreen target, batched triangles,
 // a CPU 16-bit surface overlay for direct pixel writes, gamma, present and frame capture.
 // The offscreen target is stored top row first (y down) so edge ties follow D3D's top-left fill rule.
@@ -116,6 +116,8 @@ class GLRenderer : public IRenderer
     const RenderOptions& Options() const { return mOptions; }
     void SetLights(const RLight* pLights, s32 count, const f32* pAmbient, f32 unlitAmbient);
     void SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength);
+    void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
+    void SetSun(const f32* pDir, f32 share, const f32* pShade);
     void DrawHaze(const RHazeParams& params);
     void AddHeat(const RVertex* pVerts, s32 count, RTexture* pTex, f32 level);
 
@@ -270,6 +272,21 @@ class GLRenderer : public IRenderer
     GLint mUniAoGrid;
     GLint mUniAo;
     GLint mUniAoDebug;
+    // SUN SHADOWS (SetSunVolume, SetSun): each column's highest run of blocks as a 2D texture on kSunUnit, the map's
+    // size and the top of its highest block, and the sun; its share 0 when off.
+    GLuint mSunTex = 0;
+    std::vector<u8> mSunSpans;
+    bool mSunVolume = false;
+    s32 mSunGrid[3] = {1, 1, 1};
+    s32 mSunTop = 0;
+    f32 mSunShare = 0.0f;
+    f32 mSunDir[3] = {0.0f, 0.0f, 1.0f};
+    f32 mSunShade[3] = {1.0f, 1.0f, 1.0f};
+    GLint mUniSun = -1;
+    GLint mUniSunDir = -1;
+    GLint mUniSunShade = -1;
+    GLint mUniSunGrid = -1;
+    GLint mUniSunDebug = -1;
     f32 mGamma[3];
     u32 mDrawCalls;
     u32 mUploads;

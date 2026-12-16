@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for nyc1999 (2026-12-16).
 #include "settings.hpp"
 #include <stdlib.h>
 #include "frame_loop.hpp"
@@ -73,7 +73,7 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 #if defined(GTA2_PORT_SDL)
 const Id kGraphicsSettings[] = {kPreset,
-                                kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kFireEffects, kGunEffects, kHeadlights,
+                                kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kSunShadows, kFireEffects, kGunEffects, kHeadlights,
                                 kLightEffects, kBloom, kImageGroup, kTrueColour, kTextureFilter, kAntiAliasing};
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
@@ -109,7 +109,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -414,6 +414,7 @@ const Translation kTranslations[] = {
     {L"FIRE EFFECTS", NULL, "r2_194", {L"EFFETS DE FEU", L"FEUEREFFEKTE", L"EFFETTI DEL FUOCO", L"EFECTOS DE FUEGO"}},
     {L"GUN EFFECTS", NULL, "r2_340", {L"EFFETS DES ARMES", L"WAFFENEFFEKTE", L"EFFETTI DELLE ARMI", L"EFECTOS DE ARMAS"}},
     {L"BLOOD EFFECTS", NULL, "r2_343", {L"EFFETS DE SANG", L"BLUTEFFEKTE", L"EFFETTI DEL SANGUE", L"EFECTOS DE SANGRE"}},
+    {L"SUN SHADOWS", NULL, NULL, {L"OMBRES DU SOLEIL", L"SONNENSCHATTEN", L"OMBRE DEL SOLE", L"SOMBRAS DEL SOL"}},
     {L"SOFT", NULL, "r2_195", {L"DOUCES", L"WEICH", L"MORBIDE", L"SUAVES"}},
     {L"PRESET", NULL, "r2_196", {L"PRESET", L"VOREINSTELLUNG", L"PRESET", L"PREAJUSTE"}},
     {L"CLASSIC", NULL, "r2_197", {L"CLASSIQUE", L"KLASSISCH", L"CLASSICO", L"CLÁSICO"}},
@@ -720,6 +721,8 @@ const char* ScreenName(Id id)
             return "port_gun_effects";
         case kBloodEffects:
             return "port_blood_effects";
+        case kSunShadows:
+            return "gl_sun_shadows";
         case kMinimap:
             return "port_minimap";
         case kMinimapOnly:
@@ -793,7 +796,7 @@ s32 Screen(Id id)
 #if defined(__EMSCRIPTEN__)
     // The page's ?nofx (web/site/app.js): the ENHANCED rendering passes off for this session, to compare frame rates.
     static const bool sNoFx = getenv("GTA2_NOFX") != NULL;
-    if (sNoFx && (id == kPerPixelLighting || id == kShadows || id == kAmbientOcclusion || id == kFireEffects || id == kGunEffects ||
+    if (sNoFx && (id == kPerPixelLighting || id == kShadows || id == kAmbientOcclusion || id == kSunShadows || id == kFireEffects || id == kGunEffects ||
                   id == kBloom || id == kAntiAliasing))
     {
         return 0;
@@ -1376,7 +1379,7 @@ Id Requirement(Id id)
         return kPerPixelLighting;
     }
 #endif
-    if (id == kDayLength || id == kStartTime || id == kClock)
+    if (id == kDayLength || id == kStartTime || id == kClock || id == kSunShadows)
     {
         return kLighting;
     }
@@ -1552,6 +1555,8 @@ const wchar_t* Help(Id id)
             return L"HEAT HAZE, SMOKE AND EMBERS AROUND FIRES";
         case kGunEffects:
             return L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST";
+        case kSunShadows:
+            return L"BY DAY, BUILDINGS SHADE THE STREETS FROM THE SUN, WHICH MOVES WITH THE CLOCK";
         case kBloodEffects:
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
         case kMinimap:
@@ -1642,6 +1647,11 @@ bool GunEffects()
 bool BloodEffects()
 {
     return Screen(kBloodEffects) != 0;
+}
+
+bool SunShadows()
+{
+    return Enabled(kSunShadows) && Screen(kSunShadows) != 0;
 }
 
 // The original's max_frame_rate is not read: off, it ran the game as fast as the machine.
@@ -2034,6 +2044,7 @@ void Change(Id id, s32 delta)
         case kFireEffects:
         case kGunEffects:
         case kBloodEffects:
+        case kSunShadows:
         case kMinimap:
         case kMinimapOnly:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);

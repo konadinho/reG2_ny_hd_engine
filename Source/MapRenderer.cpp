@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-16).
 #include "MapRenderer.hpp"
 #include "Camera.hpp"
 #if defined(GTA2_PORT)
@@ -3588,6 +3589,8 @@ void MapRenderer::Draw()
 #if defined(GTA2_PORT)
     // Port: the map's solid blocks for ambient occlusion, kept up to date before the map is drawn.
     PortAmbientOcclusion::Update();
+    // Port: SUN SHADOWS' sun for the frame.
+    PortDayNight::UpdateSun();
 #endif
     // set ambient level
     if (gLighting)

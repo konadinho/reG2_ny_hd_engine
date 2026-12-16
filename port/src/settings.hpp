@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-16).
 // The settings both option menus show (frontend pages and in-game pause menu): their names, the
 // text of their values, and changing them (stored in the registry, applied at once where possible).
 #pragma once
@@ -61,6 +62,7 @@ enum Id
     kAspectRatio,
     kGunEffects,
     kBloodEffects,
+    kSunShadows,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -124,6 +126,8 @@ bool FireEffects();
 bool GunEffects();
 // BLOOD EFFECTS: blood on cars, bloody tyre tracks and footprints, bullet stains (blood_effects.hpp).
 bool BloodEffects();
+// SUN SHADOWS: buildings shade the streets by day, from the clock's sun (day_night.hpp, ambient_occlusion.hpp).
+bool SunShadows();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
 // level starts at.

@@ -1,3 +1,4 @@
+// Modified for nyc1999 (2026-12-16).
 // LIGHTING's DAY-NIGHT CYCLE: the hour from the level's ticks, the NOON look by day and the level's own
 // (DUSK) ambient by night, the lights fading in at dusk and out at dawn, and a slight tint.
 #pragma once
@@ -17,4 +18,12 @@ f32 LightsShare();
 
 // gLighting, but false by day in the cycle: cars keep their lights in their sprite, as at NOON.
 bool Lit();
+
+// The unit vector toward the sun in map space (x east, y south, z up) at the clock's hour, for New York on the day of
+// the year gl_sun_day_of_year; its elevation 12 degrees at least.
+void SunDirection(f32* pDir);
+
+// SUN SHADOWS: the sun's direction and its share of the day's light to the renderer, once a frame before the map
+// is drawn; none at night, at NOON, out of the cycle and in network games.
+void UpdateSun();
 } // namespace PortDayNight

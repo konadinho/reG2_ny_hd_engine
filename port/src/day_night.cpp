@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for nyc1999 (2026-12-16).
 #include "day_night.hpp"
 #include "Camera.hpp"
 #include "Draw.hpp"
@@ -13,8 +13,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <math.h>
+#include <stdlib.h>
+
 #if defined(GTA2_PORT_SDL)
 void port_SetAmbient(f32 r, f32 g, f32 b, f32 lights);
+void port_SetSun(const f32* pDir, f32 share, const f32* pShade);
 unsigned port_RegistryGeneration();
 #endif
 
@@ -126,6 +130,53 @@ f32 Daylight()
     return SmoothStep(5.0f, 7.0f, hour) - SmoothStep(sDuskStart, sDuskEnd, hour);
 }
 
+// SUN SHADOWS' hidden settings, read only while it is on (a missing key read is written to the registry):
+// gl_sun_day_of_year (1 to 365, the date the sun's path is that of), gl_sun_flip (1 mirrors the map's x, 2 its y, 3
+// both, for a map turned against north -y), gl_sun_strength (the sun's share of the day's light in percent) and
+// gl_sun_shade_tint (what the sky's light left in the shade is multiplied by, RRGGBB).
+s32 sSunDay = 266;
+s32 sSunFlip;
+f32 sSunStrength = 0.45f;
+f32 sSunTint[3] = {0xDC / 255.0f, 0xE4 / 255.0f, 0xF0 / 255.0f};
+unsigned sSunConfigGen;
+
+void RefreshSunConfig()
+{
+#if defined(GTA2_PORT_SDL)
+    const unsigned gen = port_RegistryGeneration() + 1;
+    if (sSunConfigGen == gen)
+    {
+        return;
+    }
+    sSunConfigGen = gen;
+#else
+    if (sSunConfigGen != 0)
+    {
+        return;
+    }
+    sSunConfigGen = 1;
+#endif
+    const s32 day = gRegistry.Get_Screen_Setting("gl_sun_day_of_year", 266);
+    sSunDay = day >= 1 && day <= 366 ? day : 266;
+    sSunFlip = gRegistry.Get_Screen_Setting("gl_sun_flip", 0) & 3;
+    const s32 strength = gRegistry.Get_Screen_Setting("gl_sun_strength", 45);
+    sSunStrength = (strength < 0 ? 0 : (strength > 100 ? 100 : strength)) / 100.0f;
+    BYTE tintBuf[64];
+    strcpy(reinterpret_cast<char*>(tintBuf), "DCE4F0");
+    gRegistry.Get_Screen_String("gl_sun_shade_tint", tintBuf, sizeof(tintBuf));
+    const char* pTint = reinterpret_cast<const char*>(tintBuf);
+    pTint += *pTint == '#';
+    char* pEnd = NULL;
+    const unsigned long rgb = strtoul(pTint, &pEnd, 16);
+    if (pEnd == pTint + 6)
+    {
+        for (s32 i = 0; i < 3; i++)
+        {
+            sSunTint[i] = ((rgb >> (16 - 8 * i)) & 0xFF) / 255.0f;
+        }
+    }
+}
+
 // The clock: the money's digits (user sprite 158, rows 9 to 0 under a blank one) at 3/4 of their size,
 // left of the money, its colon two squares cut from the 0's left side.
 const s16 kMoneyDigits = 158;
@@ -228,5 +279,69 @@ f32 LightsShare()
 bool Lit()
 {
     return gLighting && sDay < 1.0f;
+}
+
+void SunDirection(f32* pDir)
+{
+    RefreshSunConfig();
+    const f32 kDegree = 3.14159265f / 180.0f;
+    const f32 hour = 24.0f * DayFraction();
+    // New York, 40.7 degrees north; the clock read as solar time.
+    const f32 latitude = 40.7f * kDegree;
+    const f32 declination = -23.44f * kDegree * cosf(2.0f * 3.14159265f / 365.0f * (sSunDay + 10));
+    const f32 hourAngle = (hour - 12.0f) * 15.0f * kDegree;
+    f32 sinElevation = sinf(latitude) * sinf(declination) + cosf(latitude) * cosf(declination) * cosf(hourAngle);
+    sinElevation = sinElevation < -1.0f ? -1.0f : (sinElevation > 1.0f ? 1.0f : sinElevation);
+    f32 elevation = asinf(sinElevation);
+    // The azimuth from north toward east: the sun rises in the east, stands in the south at noon.
+    f32 cosAzimuth = (sinf(declination) - sinElevation * sinf(latitude)) / (cosf(elevation) * cosf(latitude));
+    cosAzimuth = cosAzimuth < -1.0f ? -1.0f : (cosAzimuth > 1.0f ? 1.0f : cosAzimuth);
+    f32 azimuth = acosf(cosAzimuth);
+    if (hourAngle > 0.0f)
+    {
+        azimuth = 2.0f * 3.14159265f - azimuth;
+    }
+    // Low suns would draw shades across the whole map.
+    if (elevation < 12.0f * kDegree)
+    {
+        elevation = 12.0f * kDegree;
+    }
+    // The map: x east, y south.
+    pDir[0] = cosf(elevation) * sinf(azimuth) * (sSunFlip & 1 ? -1.0f : 1.0f);
+    pDir[1] = -cosf(elevation) * cosf(azimuth) * (sSunFlip & 2 ? -1.0f : 1.0f);
+    pDir[2] = sinf(elevation);
+}
+
+void UpdateSun()
+{
+#if defined(GTA2_PORT_SDL)
+    // Whether the renderer has a sun, so that it is told once when it goes.
+    static bool sSent;
+    f32 share = 0.0f;
+    f32 day = 0.0f;
+    if (PortSettings::SunShadows() && gLighting && gpRng && !bStartNetworkGame)
+    {
+        RefreshSunConfig();
+        day = Daylight();
+        share = sSunStrength * day;
+    }
+    if (share <= 0.0f && !sSent)
+    {
+        return;
+    }
+    sSent = share > 0.0f;
+    f32 dir[3] = {0.0f, 0.0f, 1.0f};
+    f32 shade[3] = {1.0f, 1.0f, 1.0f};
+    if (sSent)
+    {
+        SunDirection(dir);
+        // In the shade the sky's share is left, tinted as fully as the day is.
+        for (s32 i = 0; i < 3; i++)
+        {
+            shade[i] = (1.0f - share) * (1.0f + (sSunTint[i] - 1.0f) * day);
+        }
+    }
+    port_SetSun(dir, share, shade);
+#endif
 }
 } // namespace PortDayNight
