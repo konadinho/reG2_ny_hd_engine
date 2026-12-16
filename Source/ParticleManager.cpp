@@ -17,6 +17,7 @@
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/rand/particle.hpp" // particles on a stream of their own in a network game (port/docs/netcode.md)
 #include "../port/src/gun_fx.hpp"
+#include "../port/src/gibs.hpp"
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -62,6 +63,10 @@ MATCH_FUNC(0x53e320)
 void ParticleManager::ParticlesService()
 {
     gParticle_4C_Pool->UpdatePool();
+#if defined(GTA2_PORT)
+    // Port: GIBS.
+    PortGibs::Tick();
+#endif
 }
 
 MATCH_FUNC(0x53E3C0)
@@ -697,6 +702,9 @@ ParticleManager::ParticleManager()
     }
     mFireHitObj = NULL;
     mWaterHitObj = NULL;
+#if defined(GTA2_PORT)
+    PortGibs::Reset();
+#endif
 }
 
 MATCH_FUNC(0x543a60)

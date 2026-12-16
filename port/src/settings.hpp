@@ -61,6 +61,8 @@ enum Id
     kAspectRatio,
     kGunEffects,
     kBloodEffects,
+    kGibs,
+    kGibsByCars,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -124,6 +126,9 @@ bool FireEffects();
 bool GunEffects();
 // BLOOD EFFECTS: blood on cars, bloody tyre tracks and footprints, bullet stains (blood_effects.hpp).
 bool BloodEffects();
+// GIBS and GIBS BY CARS: peds come apart in explosions, and run down by cars (gibs.hpp).
+bool Gibs();
+bool GibsByCars();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
 // level starts at.

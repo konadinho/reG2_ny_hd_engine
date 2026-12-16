@@ -22,6 +22,7 @@ EXTERN_GLOBAL(Fix16, kFP16Zero_6FD49C);
 // Port: TWIN STICK shot leads.
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gibs.hpp"
 #include "../port/src/rand/particle.hpp" // particles on a stream of their own in a network game (port/docs/netcode.md)
 #endif
 
@@ -1637,6 +1638,13 @@ bool Particle_4C::UpdateCollisionBurst_state_31_34()
 MATCH_FUNC(0x53d260)
 bool Particle_4C::PoolUpdate()
 {
+#if defined(GTA2_PORT)
+    // Port: a limb (GIBS) moves and ends by the port's own update.
+    if (mState == PortGibs::kParticleState)
+    {
+        return PortGibs::Update(this);
+    }
+#endif
     s32 state = this->mState;
     --this->mCounter;
     switch (state - 1)
