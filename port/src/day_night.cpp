@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for nyc1999 (2026-12-17).
 #include "day_night.hpp"
 #include "Camera.hpp"
 #include "Draw.hpp"
@@ -342,6 +342,25 @@ void UpdateSun()
         }
     }
     port_SetSun(dir, share, shade);
+#endif
+}
+
+f32 SpriteSun(f32* pSun)
+{
+#if defined(GTA2_PORT_SDL)
+    if (!PortSettings::SpriteSunShadows() || !gLighting || !gpRng || bStartNetworkGame)
+    {
+        return 0.0f;
+    }
+    const f32 day = Daylight();
+    if (day > 0.0f)
+    {
+        SunDirection(pSun);
+    }
+    return day > 0.0f ? day : 0.0f;
+#else
+    (void)pSun;
+    return 0.0f;
 #endif
 }
 } // namespace PortDayNight

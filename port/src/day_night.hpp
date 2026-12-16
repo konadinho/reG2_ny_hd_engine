@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for nyc1999 (2026-12-17).
 // LIGHTING's DAY-NIGHT CYCLE: the hour from the level's ticks, the NOON look by day and the level's own
 // (DUSK) ambient by night, the lights fading in at dusk and out at dawn, and a slight tint.
 #pragma once
@@ -26,4 +26,8 @@ void SunDirection(f32* pDir);
 // SUN SHADOWS: the sun's direction and its share of the day's light to the renderer, once a frame before the map
 // is drawn; none at night, at NOON, out of the cycle and in network games.
 void UpdateSun();
+
+// SHADOWS FOLLOW SUN: how far the sprite shadows follow the sun, Daylight() (0 with the setting off, at night, out of
+// the cycle and in network games), and then pSun, the sun's direction (SunDirection).
+f32 SpriteSun(f32* pSun);
 } // namespace PortDayNight

@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for nyc1999 (2026-12-17).
 // The settings both option menus show (frontend pages and in-game pause menu): their names, the
 // text of their values, and changing them (stored in the registry, applied at once where possible).
 #pragma once
@@ -63,6 +63,7 @@ enum Id
     kGunEffects,
     kBloodEffects,
     kSunShadows,
+    kSpriteSunShadows,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -128,6 +129,8 @@ bool GunEffects();
 bool BloodEffects();
 // SUN SHADOWS: buildings shade the streets by day, from the clock's sun (day_night.hpp, ambient_occlusion.hpp).
 bool SunShadows();
+// SHADOWS FOLLOW SUN: by day the soft sprite shadows fall away from the clock's sun (shadows.cpp); needs SHADOWS SOFT.
+bool SpriteSunShadows();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
 // level starts at.
