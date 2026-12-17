@@ -486,14 +486,20 @@ const char* kSceneFS =
     "            float glass = smoothstep(0.58, 0.95, glossW);\n"
     "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * dayShare * nCov, 0.0, 0.72);\n"
     "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * dayShare * nCov * t.a;\n"
-    // WET BLOOD: dark blood only picks up a hint of the sky, or it goes pink.
-    "            if (uWet >= 0.0) { mixW *= 0.4; sheenStr *= 0.7; }\n"
+    // WET BLOOD: dark blood takes little of the sky's colour, or it goes pink; it shows wet as a bright rim where the
+    // pool's surface curves (the meniscus in its normal mask), a little over the middle.
+    "            if (uWet >= 0.0) { mixW *= 0.3; sheenStr *= 0.5; }\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
     "            float headroom = max(0.95 - basePeak, 0.0);\n"
     "            vec3 mixed = mix(oColor.rgb, envCol, mixW);\n"
     "            vec3 sheen = min(envCol * sheenStr, vec3(headroom * 0.75));\n"
     "            vec3 cap = max(oColor.rgb, vec3(0.95));\n"
     "            oColor.rgb = min(mixed + sheen, cap);\n"
+    "            if (uWet >= 0.0)\n"
+    "            {\n"
+    "                float rim = 0.10 + 2.2 * (1.0 - worldN.z);\n"
+    "                oColor.rgb = min(oColor.rgb + envCol * (glossW * rim * dayShare * nCov * t.a * 0.55), max(oColor.rgb, vec3(0.90)));\n"
+    "            }\n"
     "        }\n"
     "    }\n"
     "    oShadow = vec4(0.0, 0.0, 0.0, oColor.a);\n"
