@@ -64,6 +64,8 @@ enum Id
     kBloodEffects,
     kSunShadows,
     kSpriteSunShadows,
+    kGibs,
+    kGibsByCars,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -131,6 +133,9 @@ bool BloodEffects();
 bool SunShadows();
 // SHADOWS FOLLOW SUN: by day the soft sprite shadows fall away from the clock's sun (shadows.cpp); needs SHADOWS SOFT.
 bool SpriteSunShadows();
+// GIBS and GIBS BY CARS: peds come apart in explosions, and run down by cars (gibs.hpp).
+bool Gibs();
+bool GibsByCars();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
 // level starts at.

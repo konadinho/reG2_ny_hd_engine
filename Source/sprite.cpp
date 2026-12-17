@@ -32,6 +32,7 @@
 #if defined(GTA2_PORT)
 // Port: SHADOWS SOFT, the day and night cycle, TWIN STICK's strafe legs, HEAT HAZE's flames and BLOOD EFFECTS.
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gibs.hpp"
 #include "../port/src/heat_haze.hpp"
 #include "../port/src/shadows.hpp"
 #include "Object_3C_Pool.hpp"
@@ -1189,6 +1190,11 @@ void Sprite::Draw()
     if (!mpVisualShape)
     {
         return; // not drawn this frame
+    }
+    // Port: GIBS, a body come apart is not drawn.
+    if (PortGibs::Hidden(this))
+    {
+        return;
     }
 #endif
     if (mZoom != 0)

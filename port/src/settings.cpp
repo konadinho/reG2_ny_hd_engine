@@ -58,7 +58,7 @@ namespace PortSettings
 // No DAY-NIGHT CYCLE without SDL: its settings would stay greyed.
 const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 #if defined(GTA2_PORT_SDL)
-                            kBloodEffects,
+                            kBloodEffects, kGibs, kGibsByCars,
 #endif
 #if defined(GTA2_UPDATE_CHECK)
                             kUpdateCheck,
@@ -109,7 +109,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -416,6 +416,15 @@ const Translation kTranslations[] = {
     {L"BLOOD EFFECTS", NULL, "r2_343", {L"EFFETS DE SANG", L"BLUTEFFEKTE", L"EFFETTI DEL SANGUE", L"EFECTOS DE SANGRE"}},
     {L"SUN SHADOWS", NULL, NULL, {L"OMBRES DU SOLEIL", L"SONNENSCHATTEN", L"OMBRE DEL SOLE", L"SOMBRAS DEL SOL"}},
     {L"SHADOWS FOLLOW SUN", NULL, NULL, {L"OMBRES SUIVENT LE SOLEIL", L"SCHATTEN FOLGEN DER SONNE", L"OMBRE SEGUONO IL SOLE", L"SOMBRAS SIGUEN AL SOL"}},
+    {L"GIBS", NULL, NULL, {L"DEMEMBREMENT", L"ZERFETZEN", L"SMEMBRAMENTI", L"DESMEMBRAMIENTO"}},
+    {L"GIBS BY CARS", NULL, NULL,
+     {L"DEMEMBREMENT PAR LES AUTOS", L"ZERFETZEN DURCH AUTOS", L"SMEMBRAMENTI DA AUTO", L"DESMEMBRAR CON COCHES"}},
+    {L"EXPLOSIONS TEAR PEDS APART", NULL, NULL,
+     {L"LES EXPLOSIONS DECHIQUETTENT LES PIETONS", L"EXPLOSIONEN ZERFETZEN PASSANTEN", L"LE ESPLOSIONI FANNO A PEZZI I PEDONI",
+      L"LAS EXPLOSIONES DESPEDAZAN A LOS PEATONES"}},
+    {L"CARS TOO TEAR APART THE PEDS THEY KILL", NULL, NULL,
+     {L"LES AUTOS AUSSI DECHIQUETTENT LES PIETONS QU'ELLES TUENT", L"AUCH AUTOS ZERFETZEN DIE PASSANTEN, DIE SIE TÖTEN",
+      L"ANCHE LE AUTO FANNO A PEZZI I PEDONI CHE UCCIDONO", L"LOS COCHES TAMBIÉN DESPEDAZAN A LOS PEATONES QUE MATAN"}},
     {L"SOFT", NULL, "r2_195", {L"DOUCES", L"WEICH", L"MORBIDE", L"SUAVES"}},
     {L"PRESET", NULL, "r2_196", {L"PRESET", L"VOREINSTELLUNG", L"PRESET", L"PREAJUSTE"}},
     {L"CLASSIC", NULL, "r2_197", {L"CLASSIQUE", L"KLASSISCH", L"CLASSICO", L"CLÁSICO"}},
@@ -726,6 +735,10 @@ const char* ScreenName(Id id)
             return "gl_sun_shadows";
         case kSpriteSunShadows:
             return "gl_sprite_sun_shadows";
+        case kGibs:
+            return "gibs";
+        case kGibsByCars:
+            return "gibs_car";
         case kMinimap:
             return "port_minimap";
         case kMinimapOnly:
@@ -1390,13 +1403,17 @@ Id Requirement(Id id)
     {
         return kMinimap;
     }
-    if (id == kBloodEffects)
+    if (id == kBloodEffects || id == kGibs)
     {
         return kBlood;
     }
     if (id == kSpriteSunShadows)
     {
         return kShadows;
+    }
+    if (id == kGibsByCars)
+    {
+        return kGibs;
     }
     return id == kAimCamera || id == kStrafeAnimation || id == kCrosshair ? kControls : kCount;
 }
@@ -1568,6 +1585,10 @@ const wchar_t* Help(Id id)
             return L"BY DAY, THE SHADOWS OF CARS AND PEOPLE FALL AWAY FROM THE SUN, LONGER AS IT SINKS";
         case kBloodEffects:
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
+        case kGibs:
+            return L"EXPLOSIONS TEAR PEDS APART";
+        case kGibsByCars:
+            return L"CARS TOO TEAR APART THE PEDS THEY KILL";
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -1666,6 +1687,16 @@ bool SunShadows()
 bool SpriteSunShadows()
 {
     return Enabled(kSpriteSunShadows) && Screen(kSpriteSunShadows) != 0;
+}
+
+bool Gibs()
+{
+    return Screen(kGibs) != 0;
+}
+
+bool GibsByCars()
+{
+    return Screen(kGibsByCars) != 0;
 }
 
 // The original's max_frame_rate is not read: off, it ran the game as fast as the machine.
@@ -2060,6 +2091,8 @@ void Change(Id id, s32 delta)
         case kBloodEffects:
         case kSunShadows:
         case kSpriteSunShadows:
+        case kGibs:
+        case kGibsByCars:
         case kMinimap:
         case kMinimapOnly:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);

@@ -54,6 +54,7 @@
 #include "debug.hpp"
 #if defined(GTA2_PORT)
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gibs.hpp"
 #endif
 #include "error.hpp"
 #include "GameSession.hpp"
@@ -11697,6 +11698,11 @@ void Ped::Kill()
         SetVoiceEventIfNotOnFire(4);
 
         UpdateStatsForKiller();
+
+#if defined(GTA2_PORT)
+        // Port: GIBS, a ped killed by an explosion (or a car) comes apart.
+        PortGibs::Death(this);
+#endif
 
         switch (mOccupation)
         {
