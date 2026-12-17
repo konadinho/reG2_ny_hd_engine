@@ -463,7 +463,7 @@ const char* kSceneFS =
     "        vec3 skyTint = (uAmbient / 255.0) * gGloss.r * (0.04 + 0.38 * fresnel * skyGrad + 0.24 * glassMask * skyGrad) * t.a * nightTintShare;\n"
     "        specGlow = gSpec * t.a;\n"
     // A lamp over a pool never clips: blood is dark, and a highlight stays a highlight.
-    "        if (uWet >= 0.0) { vec3 raw = gSpec * t.a * 2.6; specGlow = 0.80 * (1.0 - exp(-raw / 0.80)); gWetRaw = max(raw.r, max(raw.g, raw.b)); }\n"
+    "        if (uWet >= 0.0) { vec3 raw = gSpec * t.a * 2.6 * uWet * uWet; specGlow = 0.80 * (1.0 - exp(-raw / 0.80)); gWetRaw = max(raw.r, max(raw.g, raw.b)); }\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
     "    }\n"
     "    if (dayReflActive)\n"
@@ -517,6 +517,8 @@ const char* kSceneFS =
     "        oShadow.a = max(oColor.r, max(oColor.g, oColor.b));\n"
     "        oColor.a = 0.0;\n"
     "    }\n"
+    // GTA2_SUN_DEBUG=3: a wet draw's raw night highlight, magenta where the 0.8 cap takes over.
+    "    if (uSunDebug == 3 && uWet >= 0.0) oColor.rgb = (gWetRaw > 0.8 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, gWetRaw * 1.25, 0.0)) * t.a;\n"
     "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55 + specGlow * 0.45, oColor.a);\n"
     "#endif\n"
     "}\n";
@@ -2339,9 +2341,9 @@ void GLRenderer::ApplyState(u32 state, int smooth)
             gl.glUniform3f(sp.mSunDir, mSunDir[0], mSunDir[1], mSunDir[2]);
             gl.glUniform3f(sp.mSunShade, mSunShade[0], mSunShade[1], mSunShade[2]);
             gl.glUniform4f(sp.mSunGrid, (f32)mSunGrid[0], (f32)mSunGrid[1], (f32)mSunGrid[2], (f32)mSunTop);
-            static const char* sSunDebug = getenv("GTA2_SUN_DEBUG");
-            gl.glUniform1i(sp.mSunDebug, sSunDebug ? atoi(sSunDebug) : 0);
         }
+        static const char* sSunDebug = getenv("GTA2_SUN_DEBUG");
+        gl.glUniform1i(sp.mSunDebug, sSunDebug ? atoi(sSunDebug) : 0);
         sp.mSidecarsSet = -1;
         sp.mWetSet = -2;
     }
