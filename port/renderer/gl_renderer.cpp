@@ -503,7 +503,7 @@ const char* kSceneFS =
     "                oColor.rgb = min(oColor.rgb + envCol * (glossW * rim * dayShare * nCov * t.a * 0.55), max(oColor.rgb, vec3(0.90)));\n"
     "                vec3 H = normalize(uSunDir + vec3(0.0, 0.0, 1.0));\n"
     "                float ndh = max(dot(worldN, H), 0.0);\n"
-    "                float glint = min(pow(ndh, 36.0) * 1.6 + pow(ndh, 5.0) * 0.30, 1.2);\n"
+    "                float glint = min(pow(ndh, 24.0) * 2.6 + pow(ndh, 4.0) * 0.12, 1.4);\n"
     "                vec3 warm = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.96, 0.88), smoothstep(0.30, 0.85, uSunDir.z));\n"
     "                oColor.rgb = min(oColor.rgb + warm * (glint * sunVis * min(uSun, 1.0) * dayShare * glossW * nCov * t.a), vec3(0.97));\n"
     "            }\n"
