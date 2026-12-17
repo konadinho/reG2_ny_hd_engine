@@ -1,9 +1,9 @@
 #!/bin/sh
-# deps.sh <linux32|linux64|mingw32|mingw64|macos> <downloads> <prefix> <build dir>: SDL3, OpenAL Soft, unshield,
-# libarchive, zlib and xz from the sources of versions.sh, installed into <prefix>, and for mingw64 ANGLE's DLLs.
-# SDL3 is static on Linux and Windows (it still loads X11, Wayland and the sound libraries at run time). linux32 and
-# linux64 build them against the Debian 11 system root of sysroot.sh, made in <prefix>/sysroot; macos as universal
-# libraries (arm64 and x86_64) for MACOSX_DEPLOYMENT_TARGET.
+# deps.sh <linux32|linux64|linuxarm64|mingw32|mingw64|macos> <downloads> <prefix> <build dir>: SDL3, OpenAL Soft,
+# unshield, libarchive, zlib and xz from the sources of versions.sh, installed into <prefix>, and for mingw64 ANGLE's
+# DLLs. SDL3 is static on Linux and Windows (it still loads X11, Wayland and the sound libraries at run time). linux32,
+# linux64 and linuxarm64 build them against the Debian 11 system root of sysroot.sh, made in <prefix>/sysroot; macos
+# as universal libraries (arm64 and x86_64) for MACOSX_DEPLOYMENT_TARGET.
 set -eu
 T=$1; DL=$2; P=$3; B=$4
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -15,8 +15,9 @@ AR=llvm-ar
 unpack() { tar -xf "$DL/$1" -C "$B"; }
 
 case $T in
-    linux32) MULTIARCH=i386-linux-gnu; LOADER=lib/ld-linux.so.2 ;;
-    linux64) MULTIARCH=x86_64-linux-gnu; LOADER=lib64/ld-linux-x86-64.so.2 ;;
+    linux32) MULTIARCH=i386-linux-gnu; LOADER=lib/ld-linux.so.2; DEBARCH=i386 ;;
+    linux64) MULTIARCH=x86_64-linux-gnu; LOADER=lib64/ld-linux-x86-64.so.2; DEBARCH=amd64 ;;
+    linuxarm64) MULTIARCH=aarch64-linux-gnu; LOADER=lib/ld-linux-aarch64.so.1; DEBARCH=arm64 ;;
     mingw32) MINGW=i686-w64-mingw32 ;;
     mingw64) MINGW=x86_64-w64-mingw32 ;;
     macos) ARCHS="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" ;;
@@ -25,7 +26,7 @@ esac
 
 if [ "${MULTIARCH:-}" ]; then
     export GTA2_SYSROOT="$P/sysroot"
-    sh "$HERE/sysroot.sh" "$GTA2_SYSROOT" "$([ "$T" = linux64 ] && echo amd64 || echo i386)"
+    sh "$HERE/sysroot.sh" "$GTA2_SYSROOT" "$DEBARCH"
     C="-G Ninja -DCMAKE_TOOLCHAIN_FILE=$HERE/$T-sysroot.cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$P
        -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH=$P -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
     # The system root's wayland-scanner: a newer one writes calls that need libwayland-client 1.20.

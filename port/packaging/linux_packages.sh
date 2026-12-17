@@ -1,7 +1,7 @@
 #!/bin/sh
 # linux_packages.sh <build dir> <deps prefix> <out dir>: the portable Linux package, reG2-linux-<arch>.tar.gz
-# (i686 or x86_64, after the build's binary): the launcher reg2, bin/ (the game, SDL3 linked in, with OpenAL Soft,
-# which it finds next to itself), its README, recomplauncher.json and the reG2 icon. glibc, OpenGL, X11, Wayland and sound come from the
+# (i686, x86_64 or aarch64, after the build's binary): the launcher reg2, bin/ (the game, SDL3 linked in, with OpenAL
+# Soft, which it finds next to itself), its README, recomplauncher.json and the reG2 icon. glibc, OpenGL, X11, Wayland and sound come from the
 # system's libraries.
 set -eu
 B=$1; P=$2; OUT=$3
@@ -9,13 +9,20 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
-if llvm-objdump -f "$B/reg2" | grep -q 'file format elf64'; then
-    ARCH=x86_64
-    README=$HERE/linux/README-x86_64.md
-else
-    ARCH=i686
-    README=$HERE/linux/README.md
-fi
+case $(llvm-objdump -f "$B/reg2") in
+    *'file format elf64-littleaarch64'*)
+        ARCH=aarch64
+        README=$HERE/linux/README-aarch64.md
+        ;;
+    *'file format elf64'*)
+        ARCH=x86_64
+        README=$HERE/linux/README-x86_64.md
+        ;;
+    *)
+        ARCH=i686
+        README=$HERE/linux/README.md
+        ;;
+esac
 
 S=$T/bin
 mkdir -p "$S"

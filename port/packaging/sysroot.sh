@@ -1,10 +1,14 @@
 #!/bin/sh
-# sysroot.sh <dir> [i386|amd64]: the system root of Debian 11 (i386 by default) that the portable Linux build
+# sysroot.sh <dir> [i386|amd64|arm64]: the system root of Debian 11 (i386 by default) that the portable Linux build
 # compiles and links against, so the game and its libraries need glibc 2.31 or later. Run as root in Debian 13 (ci.sh).
 set -eu
 SR=$1
 ARCH=${2:-i386}
-GNU=$([ "$ARCH" = amd64 ] && echo x86_64-linux-gnu || echo i686-linux-gnu)
+case $ARCH in
+    amd64) GNU=x86_64-linux-gnu ;;
+    arm64) GNU=aarch64-linux-gnu ;;
+    *) GNU=i686-linux-gnu ;;
+esac
 DEB=http://archive.debian.org/debian
 # libc and libstdc++ for the game, the headers SDL3 and naett build against (they load the libraries at run time),
 # and libdecor and PipeWire from bullseye-backports (SDL needs PipeWire 0.3.44 or later).
