@@ -345,7 +345,7 @@ void UpdateSun()
 #endif
 }
 
-f32 SpriteSun(f32* pSun)
+f32 SpriteSun(f32* pSun, f32* pStrength)
 {
 #if defined(GTA2_PORT_SDL)
     if (!PortSettings::SpriteSunShadows() || !gLighting || !gpRng || bStartNetworkGame)
@@ -356,10 +356,12 @@ f32 SpriteSun(f32* pSun)
     if (day > 0.0f)
     {
         SunDirection(pSun);
+        RefreshSunConfig();
+        *pStrength = sSunStrength;
     }
     return day > 0.0f ? day : 0.0f;
 #else
-    (void)pSun;
+    (void)pSun, (void)pStrength;
     return 0.0f;
 #endif
 }

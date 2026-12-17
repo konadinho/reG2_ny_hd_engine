@@ -28,6 +28,7 @@ void SunDirection(f32* pDir);
 void UpdateSun();
 
 // SHADOWS FOLLOW SUN: how far the sprite shadows follow the sun, Daylight() (0 with the setting off, at night, out of
-// the cycle and in network games), and then pSun, the sun's direction (SunDirection).
-f32 SpriteSun(f32* pSun);
+// the cycle and in network games), and then pSun, the sun's direction (SunDirection), and *pStrength, the sun's share
+// of the day's light (gl_sun_strength), what its shadow takes away.
+f32 SpriteSun(f32* pSun, f32* pStrength);
 } // namespace PortDayNight
