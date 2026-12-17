@@ -486,6 +486,8 @@ const char* kSceneFS =
     "            float glass = smoothstep(0.58, 0.95, glossW);\n"
     "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * dayShare * nCov, 0.0, 0.72);\n"
     "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * dayShare * nCov * t.a;\n"
+    // WET BLOOD: dark blood only picks up a hint of the sky, or it goes pink.
+    "            if (uWet >= 0.0) { mixW *= 0.4; sheenStr *= 0.7; }\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
     "            float headroom = max(0.95 - basePeak, 0.0);\n"
     "            vec3 mixed = mix(oColor.rgb, envCol, mixW);\n"
