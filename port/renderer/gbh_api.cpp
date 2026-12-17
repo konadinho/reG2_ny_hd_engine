@@ -656,6 +656,12 @@ void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, 
                 const f32 r = (f32)(px & 0xFF), g = (f32)((px >> 8) & 0xFF), b = (f32)((px >> 16) & 0xFF);
                 sumLuma += (0.299f * r + 0.587f * g + 0.114f * b) / 255.0f;
                 nMask++;
+            }
+            // Green picks the pixels whose 8-bit colour defines the tint (red is the strength), so
+            // art painted over another colour, such as a glow, stays out of the average. Grey masks
+            // have green == red.
+            if ((pm >> 24) > 0 && ((pm >> 8) & 0xFF) > 127)
+            {
                 const s32 sx = (s32)((f32)x * meta.mW / hdW);
                 const u8 idx = row8[sx < meta.mW ? sx : meta.mW - 1];
                 if (idx)
