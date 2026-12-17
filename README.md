@@ -45,7 +45,7 @@ stays optional, so you choose your own balance between 1999 and today.
 | System | Download |
 |---|---|
 | <img src="docs/images/icons/windows.svg" width="18" height="18" alt=""> Windows 10 or later | [reG2-windows-x64.zip](https://github.com/reG2-project/reG2/releases/latest/download/reG2-windows-x64.zip) |
-| <img src="https://cdn.simpleicons.org/linux/8b949e" width="18" height="18" alt=""> Linux | [reG2-linux-x86_64.AppImage](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-x86_64.AppImage), or [Flatpak](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-x86_64.flatpak), or [tar.gz](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-x86_64.tar.gz) |
+| <img src="https://cdn.simpleicons.org/linux/8b949e" width="18" height="18" alt=""> Linux | [reG2-linux-x86_64.AppImage](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-x86_64.AppImage), or [Flatpak](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-x86_64.flatpak), or [tar.gz](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-x86_64.tar.gz); 64-bit ARM: [reG2-linux-aarch64.tar.gz](https://github.com/reG2-project/reG2/releases/latest/download/reG2-linux-aarch64.tar.gz) |
 | <img src="https://cdn.simpleicons.org/apple/8b949e" width="18" height="18" alt=""> macOS 11 or later (Apple Silicon and Intel) | [reG2-macos-universal.zip](https://github.com/reG2-project/reG2/releases/latest/download/reG2-macos-universal.zip) |
 | <img src="https://cdn.simpleicons.org/android/8b949e" width="18" height="18" alt=""> Android 8.0 or later (ARM, 32 or 64-bit) | [reG2-android-universal.apk](https://github.com/reG2-project/reG2/releases/latest/download/reG2-android-universal.apk), or <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.reG2_project.reG2%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FreG2-project%2FreG2%22%2C%22author%22%3A%22reG2-project%22%2C%22name%22%3A%22reG2%22%7D"><img src="docs/images/icons/obtainium_badge.png" height="40" alt="Get it on Obtainium" align="middle"></a> |
 | Web browser | [Play in your browser](https://reg2-project.github.io/reG2/play/) with your own GTA2 folder |
@@ -57,7 +57,7 @@ All releases are on the [releases page](https://github.com/reG2-project/reG2/rel
 
 - **Windows:** unzip anywhere and run `reg2.exe`.
 - **Linux:** the AppImage is the simplest: make it executable and run it. For the Flatpak,
-  `flatpak install --user reG2-linux-x86_64.flatpak` (needs Flathub set up). The tarball runs with `./reg2`.
+  `flatpak install --user reG2-linux-x86_64.flatpak` (needs Flathub set up). The tarball runs with `./reg2`. On 64-bit ARM (a Raspberry Pi 4 or 5, Asahi Linux), take the aarch64 tarball.
   Nothing else to install: reG2 brings its own libraries and only uses the graphics, display and sound
   libraries every Linux desktop already has.
 - **macOS:** the app isn't signed by Apple, so the first time, right-click it and choose Open.

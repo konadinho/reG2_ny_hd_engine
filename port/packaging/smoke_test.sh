@@ -1,6 +1,6 @@
 #!/bin/sh
 # smoke_test.sh <package> [<GTA2 folder>]: installs a Linux package (reG2-linux-i686.tar.gz,
-# reG2-linux-x86_64.tar.gz or reG2-linux-x86_64.AppImage) and the libraries it needs (the lists of linux/README.md)
+# reG2-linux-x86_64.tar.gz, reG2-linux-aarch64.tar.gz or reG2-linux-x86_64.AppImage) and the libraries it needs (the lists of linux/README.md)
 # as root in a clean Debian, Ubuntu or Arch Linux container, then starts the game without its data: with SDL's
 # dummy video driver the setup finds no data and quits. With a GTA2 folder (read-only is fine), the setup
 # installs the game from it, then the game plays 30 seconds under Xvfb, with the sound written to a file.

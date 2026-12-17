@@ -20,6 +20,11 @@ struct RVertex
     // 0 for none. With per pixel lighting, any value above 0 lets the shader split the light itself. Above 0 also
     // marks a draw with world positions for SUN SHADOWS (1 with ambient occlusion off).
     f32 ao;
+    // Per pixel lighting: the lights that can reach the primitive, at most 8, each its index + 1 in a byte, 0 ending
+    // the list; lights[0] ~0u for more (the shader's light grid then).
+    u32 lights[2];
+    f32 layer; // set by the backend: the texture's layer in its array
+    f32 face;  // set by the backend: the triangle's axis for ambient occlusion (GLRenderer::DrawTriangles)
 };
 
 // Optional enhancements; all off is the faithful renderer.
@@ -51,7 +56,6 @@ struct RLight
 
 enum RenderStateBits
 {
-    RS_ALPHA_TEST = 1 << 0,   // discard texels with alpha < 0.5 (palette index 0)
     RS_BLEND_ALPHA = 1 << 1,  // src_alpha, 1 - src_alpha
     RS_BLEND_ADD = 1 << 2,    // additive
     RS_FILTER_LINEAR = 1 << 3,

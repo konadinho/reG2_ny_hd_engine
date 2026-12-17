@@ -2,7 +2,8 @@ name: Port
 
 # The native port (port/). Each job runs a script of port/packaging, in a container on Linux, the same
 # command as a local run (port/README.md, Packages). Releases are 64-bit: Windows x64, Linux x86_64 (tarball
-# and AppImage), Flatpak, macOS, Android (android.yml), and a dedicated server for Linux x86_64 and Windows x64.
+# and AppImage), Linux aarch64 (tarball), Flatpak, macOS, Android (android.yml), and a dedicated server for Linux
+# x86_64 and Windows x64.
 # A tag v<x.y.z> (pushed, or run on by release.yml) builds that version and drafts its release.
 on:
   push:
@@ -40,8 +41,15 @@ jobs:
             artifact: reG2-linux-x86_64
             server: reG2-server-linux-x86_64
             smoke: debian:bullseye debian:bookworm ubuntu:24.04 archlinux:latest
+          # On an arm64 runner, whose images are arm64. Arch Linux has no arm64 image.
+          - target: linuxarm64
+            image: debian:trixie
+            runner: ubuntu-24.04-arm
+            setarch: ''
+            artifact: reG2-linux-aarch64
+            smoke: debian:bullseye debian:bookworm ubuntu:24.04
     name: ${{ matrix.target }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
 

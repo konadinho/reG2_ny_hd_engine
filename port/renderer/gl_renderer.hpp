@@ -14,12 +14,21 @@
     #define GTA2GL_KEEP_TEXTURES 1
 #endif
 
+// Textures live in 2D array textures: square power of two cache slots share one per size (a layer each), so that
+// draws of different tiles go out in one batch; any other size has an array of its own.
 struct RTexture
 {
-    GLuint mId;
+    GLuint mId;   // the array texture holding it, 0 before the first upload
+    s32 mLayer;
+    s32 mPool;    // index in mPools, -1 for an array of its own
+    s32 mChunk;
     s32 mWidth;
     s32 mHeight;
     s32 mLevels; // mip levels uploaded, 1 for the base level only
+    GLuint mStage; // the last upload in an array of its own until FinishFrame copies it into the layer, 0 for none
+    GLuint DrawId() const { return mStage ? mStage : mId; }
+    s32 DrawLayer() const { return mStage ? 0 : mLayer; }
+    // Sidecar masks (UploadSidecar: emissive P5, gloss P6, normal P14): plain 2D textures of their own, not pooled.
     GLuint mEmissiveId;
     s32 mEmissiveW;
     s32 mEmissiveH;
@@ -110,6 +119,7 @@ class GLRenderer : public IRenderer
     void SetClipRect(f32 left, f32 top, f32 right, f32 bottom);
     // The clip SetClipRect asked for, set again after Clear's own.
     void ApplyClip();
+    void ApplyClipRect(bool clipping, const f32* pRect);
     u32 GetDrawCallCount() const { return mDrawCalls; }
     u32 GetUploadCount() const { return mUploads; }
     u32 GetVertexCount() const { return mVertices; }
@@ -127,13 +137,14 @@ class GLRenderer : public IRenderer
     void UploadTexture2D(GLuint* pId, s32* pW, s32* pH, s32* pLevels, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
     void Flush();
     void BindTarget();
-    void ApplyState(u32 state);
+    void ApplyState(u32 state, int smooth);
     void CreateTargets();
     void CreateMultisampleTarget(GLenum colourFormat);
     void ResolveMultisample();
     void BlitColour(GLuint src, bool srcRenderbuffer, GLuint dstTex, s32 x0, s32 y0, s32 x1, s32 y1);
     void SetDrawBuffers();
-    void ApplyShadows();
+    // One of the bound target's draw buffers cleared to 0, whatever the clip.
+    void ClearDrawBuffer(GLint buffer);
     void ApplyTextureFilter();
     void DrawFullscreen();
     GLuint CompileProgram(const char* vs, const char* fs, const char** ppError);
@@ -175,35 +186,60 @@ class GLRenderer : public IRenderer
     bool mImplicitResolve = false;
     typedef void (APIENTRY* PFNFRAMEBUFFERTEXTURE2DMULTISAMPLE)(GLenum, GLenum, GLenum, GLuint, GLint, GLsizei);
     PFNFRAMEBUFFERTEXTURE2DMULTISAMPLE mFramebufferTexture2DMultisample = NULL;
+    typedef void (APIENTRY* PFNINVALIDATEFRAMEBUFFER)(GLenum, GLsizei, const GLenum*);
+    PFNINVALIDATEFRAMEBUFFER mInvalidateFramebuffer = NULL;
+    typedef void (APIENTRY* PFNCOPYIMAGESUBDATA)(GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei);
+    PFNCOPYIMAGESUBDATA mCopyImageSubData = NULL; // NULL without: uploads go straight to their layer
+    // Set by Present: the next BindTarget starts a frame.
+    bool mNewFrame = false;
     s32 mMaxSamples;
 
-    // Scene programs: 0 faithful, 1 enhanced (bloom output, per pixel lighting).
+    // Scene programs: the faithful one, then the enhanced one (bloom output, per pixel lighting) and its variants for
+    // soft shadows (RS_SHADOW), primitives without per pixel lighting and those no beam reaches; each variant is kSceneFS
+    // with a define, so that it pays only for its own registers.
+    enum SceneIndex
+    {
+        kSceneFaithful,
+        kSceneEnhanced,
+        kSceneShadow,
+        kSceneUnlit,
+        kSceneNoBeam,
+        kSceneCount
+    };
     struct SceneProgram
     {
         GLuint mId;
-        GLint mScale, mOffset, mAlphaTest, mUseTex, mSampleShift, mSmooth, mAdditive, mPerPixel, mNumLights, mAmbient, mUnlitAmbient, mShadow;
+        GLint mScale, mOffset, mUseTex, mSampleShift, mSmooth, mAdditive, mPerPixel, mNumLights, mAmbient, mUnlitAmbient;
+        GLint mLightGrid, mAoGrid, mAo, mAoDebug;
+        // nyc1999: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
+        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mNight, mDayReflections, mSpriteSpecular;
+        GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
+        // The uniforms as last set, valid while mEpoch is the renderer's: a program keeps them while others draw.
+        u32 mEpoch;
+        u32 mState;
+        f32 mScaleSet[2];
+        int mSmoothSet;
+        int mSidecarsSet; // the mHas* bits (BatchDraw sidecars) as last set
     };
-    SceneProgram mScene[2];
+    SceneProgram mScene[kSceneCount] = {};
+    // Moves on whenever mStateValid is lost: each program then gets all its uniforms again.
+    u32 mEpoch = 1;
+    // The enhanced program's variant for a draw's state.
+    static int EnhancedVariant(u32 state);
     int mActiveScene;
+    // The one in use (mScene's index), while mStateValid.
+    int mBoundScene = -1;
     GLuint mProgram; // enhanced scene program, 0 if none could be built
+    // Per light given to SetLights: a beam (RLight::beam).
+    bool mBeamLight[256] = {};
+    // Whether a light list (RVertex::lights) may hold a beam: true for the light grid's ~0u.
+    bool ListsBeam(const u32* pLights) const;
     GLuint CompileSceneProgram();
     // The lights binned in a grid over their extent, for the per pixel lighting (kSceneFS's LightSum).
     void CreateLightGrid();
     void BinLights(const RLight* pLights, s32 count);
     GLuint mLightCellTex = 0;
     GLuint mLightIndexTex = 0;
-    GLint mUniLightGrid = -1;
-    GLint mUniEmissive = -1;
-    GLint mUniHasEmissive = -1;
-    GLint mUniNight = -1;
-    GLint mUniGloss = -1;
-    GLint mUniHasGloss = -1;
-    GLint mUniNormal = -1;
-    GLint mUniHasNormal = -1;
-    GLint mUniDayEnv = -1;
-    GLint mUniHasDayEnv = -1;
-    GLint mUniDayReflections = -1;
-    GLint mUniSpriteSpecular = -1;
     GLuint mDayEnvId = 0;
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;
@@ -218,13 +254,22 @@ class GLRenderer : public IRenderer
     GLuint mPresentProgram;
     GLint mUniGamma;
     GLint mUniFlipY;
-    GLint mUniShadowMask;
     GLuint mDownProgram;
     GLint mUniDownTexel;
     GLuint mBlurProgram;
     GLint mUniBlurStep;
     GLuint mComposeProgram;
     GLint mUniBloomIntensity;
+    GLint mUniComposeShadows = -1;
+    GLint mUniComposeGamma = -1;
+    GLint mUniComposeFlipY = -1;
+    void Compose(bool flipY, const f32* pGamma, GLuint sampler);
+    // What the final pass applies to the frame FinishFrame finished; the shadow mask is cleared when the next
+    // frame binds the target.
+    bool mComposeShadows = false;
+    bool mComposeBloom = false;
+    bool mShadowClearPending = false;
+    bool mPostTexSized = false; // mPostTex, for ReadLogical only
     GLuint mVao;
     GLuint mVbo;
     GLuint mLightUbo;
@@ -236,20 +281,67 @@ class GLRenderer : public IRenderer
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::unordered_set<RTexture*> mTextures;
 #endif
+    struct TexChunk
+    {
+        GLuint mId;
+        std::vector<s32> mFree;
+    };
+    struct TexPool
+    {
+        s32 mSize, mLevels, mLayers;
+        std::vector<TexChunk> mChunks;
+    };
+    std::vector<TexPool> mPools;
+    GLint mMaxLayers = 256;
+    void NewPoolArray(TexPool& pool);
+    // True when it made new storage, which no draw has used yet.
+    bool AllocTexture(RTexture* pTex, s32 width, s32 height, s32 levels, bool pooled);
+    void ReleaseTexture(RTexture* pTex);
+    // The frame's stages, deleted by FinishFrame; mTex NULL once the texture no longer uses it.
+    struct Stage
+    {
+        RTexture* mTex;
+        GLuint mId;
+    };
+    std::vector<Stage> mStages;
+    void DropStage(RTexture* pTex);
+    void CopyStagedTextures();
     GLuint mWhiteTex;
     GLuint mSurfaceTex;
     s32 mSurfaceW;
     s32 mSurfaceH;
     std::vector<u32> mSurfaceRgba;
 
+    // The draws since the last Flush, in order: their vertices one after another in mBatch, uploaded at once.
+    struct BatchDraw
+    {
+        s32 mFirst, mCount;
+        GLuint mTex; // 0 for none
+        s32 mLevels;
+        u32 mState;
+        s32 mClip; // in mClips
+        // nyc1999: the texture's sidecar masks the options use (emissive, gloss, normal), 0 for none; a change of
+        // them starts a new draw, as textures that share an array may have different ones.
+        GLuint mSidecar[3];
+        s32 mSidecarLevels[3];
+    };
+    // The sidecars of pTex that the options use, into a draw's mSidecar and mSidecarLevels.
+    void Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const;
+    std::vector<BatchDraw> mDraws;
+    // The clips of the draws since the last Flush, applied as they are drawn: a clip change needs no Flush.
+    struct BatchClip
+    {
+        bool mClipping;
+        f32 mRect[4];
+    };
+    std::vector<BatchClip> mClips;
+    s32 mBatchClip = -1; // the current clip's entry in mClips, -1 before its first draw
     std::vector<RVertex> mBatch;
-    RTexture* mBatchTex;
+    void ResetBatch();
+    GLuint mBatchTex; // array texture of the last draw, 0 for none
     u32 mBatchState;
     u32 mAppliedState;
     bool mStateValid;
-    // While mStateValid, what the last Flush set that the next may keep (each call costs in a browser).
-    f32 mFlushScale[2] = {0.0f, 0.0f};
-    int mFlushSmooth = -1;
 
     f32 mOffsetX;
     f32 mOffsetY;
@@ -269,9 +361,6 @@ class GLRenderer : public IRenderer
     GLuint mAoBakeProgram;
     GLint mUniBakeOccScale;
     GLint mUniBakeZ;
-    GLint mUniAoGrid;
-    GLint mUniAo;
-    GLint mUniAoDebug;
     // SUN SHADOWS (SetSunVolume, SetSun): each column's highest run of blocks as a 2D texture on kSunUnit, the map's
     // size and the top of its highest block, and the sun; its share 0 when off.
     GLuint mSunTex = 0;
@@ -282,11 +371,6 @@ class GLRenderer : public IRenderer
     f32 mSunShare = 0.0f;
     f32 mSunDir[3] = {0.0f, 0.0f, 1.0f};
     f32 mSunShade[3] = {1.0f, 1.0f, 1.0f};
-    GLint mUniSun = -1;
-    GLint mUniSunDir = -1;
-    GLint mUniSunShade = -1;
-    GLint mUniSunGrid = -1;
-    GLint mUniSunDebug = -1;
     f32 mGamma[3];
     u32 mDrawCalls;
     u32 mUploads;
@@ -307,13 +391,14 @@ class GLRenderer : public IRenderer
     // The heat mask: hot triangles of the frame (AddHeat), drawn at a quarter of the target's size.
     struct HeatDraw
     {
-        RTexture* mpTex;
+        GLuint mTex;
         s32 mFirst, mCount;
     };
     struct HeatVertex
     {
         f32 x, y, u, v;
         u32 level; // in the top byte
+        f32 layer;
     };
     std::vector<HeatVertex> mHeatVerts;
     std::vector<HeatVertex> mHeatSorted;

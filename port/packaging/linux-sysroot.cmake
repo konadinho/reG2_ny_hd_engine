@@ -1,6 +1,6 @@
 # The portable Linux builds, against the Debian 11 system root of sysroot.sh (glibc 2.31), whose path is
-# GTA2_SYSROOT. Included by linux32-sysroot.cmake and linux64-sysroot.cmake, which set the processor and
-# CMAKE_LIBRARY_ARCHITECTURE. Libraries are searched there and in CMAKE_PREFIX_PATH only, never on the build machine.
+# GTA2_SYSROOT. Included by linux32-sysroot.cmake, linux64-sysroot.cmake and linuxarm64-sysroot.cmake, which set the
+# processor and CMAKE_LIBRARY_ARCHITECTURE. Libraries are searched there and in CMAKE_PREFIX_PATH only, never on the build machine.
 set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSROOT $ENV{GTA2_SYSROOT})
 if(NOT CMAKE_C_COMPILER)

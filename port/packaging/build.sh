@@ -1,8 +1,8 @@
 #!/bin/sh
-# build.sh <linux32|linux64|mingw32|mingw64|macos> <deps prefix> <build dir>: the port, with the libraries deps.sh
-# installed. The Linux builds link against the system root of deps.sh, with the C++ runtime and SDL3 static, and find
-# libopenal.so.1 next to themselves (linux64 also in ../lib, the AppImage's layout). macos makes a universal reg2.app
-# (arm64 and x86_64). mingw64 fails on a 64-bit value truncated into a long, 32 bits on Windows and 64 on Linux.
+# build.sh <linux32|linux64|linuxarm64|mingw32|mingw64|macos> <deps prefix> <build dir>: the port, with the libraries
+# deps.sh installed. The Linux builds link against the system root of deps.sh, with the C++ runtime and SDL3 static,
+# and find libopenal.so.1 next to themselves (linux64 also in ../lib, the AppImage's layout). macos makes a universal
+# reg2.app (arm64 and x86_64). mingw64 fails on a 64-bit value truncated into a long, 32 bits on Windows and 64 on Linux.
 # $GTA2_VERSION, if set, is the version (a leading v is dropped: the tag v0.2.0 gives 0.2.0). $GTA2_COMMIT, if set, is
 # the git commit for a source tree git can't see (a container's), which the network game's join compares.
 set -eu
@@ -10,7 +10,7 @@ T=$1; P=$2; B=$3
 HERE=$(cd "$(dirname "$0")" && pwd)
 PORT=$(cd "$HERE/.." && pwd)
 case $T in
-    linux32 | linux64)
+    linux32 | linux64 | linuxarm64)
         export GTA2_SYSROOT="$P/sysroot"
         RPATH='$ORIGIN'
         [ "$T" = linux64 ] && RPATH='$ORIGIN:$ORIGIN/../lib'

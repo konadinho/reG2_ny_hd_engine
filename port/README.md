@@ -6,6 +6,7 @@ Native builds of the decompiled game with clang, 64-bit and 32-bit. Plan: `docs/
 |---|---|---|
 | Linux (x86_64) | SDL3, OpenGL ES 3.0 (or OpenGL 3.3 core), built-in renderer, sound and input ([docs/64bit.md](docs/64bit.md)) | `toolchain-linux64-clang.cmake` |
 | Linux (i686) | the same, with the host's 32-bit libraries | `toolchain-linux32-clang.cmake` |
+| Linux (aarch64) | the same as x86_64 | none: the host's clang and lld (`-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld`) |
 | Windows (MinGW, x86_64) | the same as Linux | `toolchain-mingw64-clang.cmake` |
 | Windows (MinGW, i686) | the same as Linux; `-DGTA2_PORT_DIRECTX=ON` for DMA's DirectX, Miles and Bink DLLs | `toolchain-mingw32-clang.cmake` |
 | macOS (universal: arm64 and x86_64) | the same as Linux, OpenGL 3.3 core; makes `reG2.app` | none (Xcode's clang) |
@@ -400,6 +401,8 @@ docker run --rm -v $PWD:/src:ro -v $PWD/../work:/work -w /src debian:trixie sh p
 docker run --rm -v $PWD:/src:ro -v $PWD/../work:/work -w /src debian:trixie sh port/packaging/ci.sh mingw64 /work
 docker run --rm -v $PWD:/src:ro -v $PWD/../work:/work -w /src i386/debian:trixie linux32 sh port/packaging/ci.sh linux32 /work
 docker run --rm -v $PWD:/src:ro -v $PWD/../work:/work -w /src debian:trixie sh port/packaging/ci.sh mingw32 /work
+# On an arm64 machine (an Apple Silicon Mac, GitHub's arm64 runner), whose debian:trixie is arm64:
+docker run --rm -v $PWD:/src:ro -v $PWD/../work:/work -w /src debian:trixie sh port/packaging/ci.sh linuxarm64 /work
 # A Linux package in a clean container; a GTA2 folder as a second argument also installs and plays the game.
 docker run --rm -v $PWD/../work/out:/out:ro -v $PWD/port/packaging:/p:ro ubuntu:24.04 sh /p/smoke_test.sh /out/reG2-linux-x86_64.tar.gz
 # The Flatpak bundle, and its test on a clean Debian 13 (bwrap needs these options in a container).
@@ -422,6 +425,7 @@ The releases are 64-bit:
   SDL 3 (linked in) and OpenAL Soft, and takes glibc (2.29 or later), OpenGL, X11, Wayland and sound from the system,
   so it uses the system's GPU driver. `packaging/linux/README-x86_64.md` is its README; `./reg2` says which
   libraries are missing.
+- Linux, portable, 64-bit ARM: `reG2-linux-aarch64.tar.gz`, the same package built for aarch64 on GitHub's arm64 runner, with `packaging/linux/README-aarch64.md` as its README.
 - Linux, AppImage: `reG2-linux-x86_64.AppImage`, the same build and libraries in an AppImage
   (`packaging/appimage.sh`, the type2 runtime), with its desktop file, icon and AppStream metainfo.
 - Linux, Flatpak: `reG2-linux-x86_64.flatpak`, a bundle of `packaging/flatpak/<app id>.yml`
@@ -467,7 +471,7 @@ the system's 32-bit libraries; `packaging/linux/README.md` lists them per distri
 proprietary driver it needs its 32-bit libraries too, else Mesa draws on the CPU.
 
 The Linux builds compile with Debian 13's clang (OpenAL Soft with its GCC) against a system root of Debian 11
-(`packaging/sysroot.sh`, glibc 2.31; `packaging/linux32-sysroot.cmake`, `linux64-sysroot.cmake`), so they
+(`packaging/sysroot.sh`, glibc 2.31; `packaging/linux32-sysroot.cmake`, `linux64-sysroot.cmake`, `linuxarm64-sysroot.cmake`), so they
 start on distributions as old as that. The C++ runtime is linked statically; OpenAL Soft's needs a few glibc
 2.32+ functions, which `packaging/glibc_compat.c` provides. `packaging/smoke_test.sh` installs a tarball or
 the AppImage in a clean Debian, Ubuntu or Arch Linux container with the libraries it needs.

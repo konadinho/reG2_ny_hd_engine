@@ -4,6 +4,8 @@
 // itself (session/server.cpp), here: scores, weapons and power-ups gone, everyone at a restart zone.
 #include "internal.hpp"
 #include "../../src/cd_scripts.hpp"
+#include "../../src/script_versions.hpp"
+#include "../core/crc32.hpp"
 #include "Source/Game.hpp"
 #include "Source/GameSession.hpp"
 #include "Source/Hud.hpp"
@@ -59,7 +61,13 @@ std::string net::engine::MissingMapFile(const std::string& gmp, const std::strin
 
 uint32_t net::engine::DataFileCrc(const std::string& name)
 {
-    return CdScripts::Fix(("data\\" + name).c_str(), NULL); // a CD Residential script counts as the freeware's
+    // As the game reads it (a 9.6 single player script as V10.3's), and another official data's script as the freeware's
+    std::vector<uint8_t> bytes;
+    if (!ScriptVersions::Read(("data\\" + name).c_str(), &bytes))
+    {
+        return 0;
+    }
+    return CdScripts::FreewareCrc(net::Crc32(bytes.data(), bytes.size()));
 }
 
 void net::engine::ChangeMap(const std::string& gmp, const std::string& sty, const std::string& scr, int players, int localPlayer, uint32_t tick,

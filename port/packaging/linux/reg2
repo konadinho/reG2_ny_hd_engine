@@ -5,6 +5,8 @@ HERE=$(dirname "$(readlink -f "$0")")
 if [ "$(od -An -tu1 -j4 -N1 "$HERE/bin/reg2" | tr -d ' ')" = 2 ]; then
     BITS=64
     TAG="(libc6,x86-64)"
+    # The ELF machine: 183 for aarch64.
+    [ "$(od -An -tu1 -j18 -N1 "$HERE/bin/reg2" | tr -d ' ')" = 183 ] && TAG="(libc6,AArch64)"
 else
     BITS=32
     TAG="(libc6)"
