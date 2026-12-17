@@ -121,6 +121,7 @@ class GLRenderer : public IRenderer
     void ApplyClip();
     void ApplyClipRect(bool clipping, const f32* pRect);
     u32 GetDrawCallCount() const { return mDrawCalls; }
+    u32 GetWetDrawCount() const { return mWetDraws; }
     u32 GetUploadCount() const { return mUploads; }
     u32 GetVertexCount() const { return mVertices; }
     const RenderOptions& Options() const { return mOptions; }
@@ -379,6 +380,7 @@ class GLRenderer : public IRenderer
     f32 mSunShade[3] = {1.0f, 1.0f, 1.0f};
     f32 mGamma[3];
     u32 mDrawCalls;
+    u32 mWetDraws = 0; // WET BLOOD: draws of wet blood sprites and marks, for GTA2GL_STATS
     u32 mUploads;
     u32 mVertices;
 

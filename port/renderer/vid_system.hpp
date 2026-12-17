@@ -90,6 +90,7 @@ class VidSystem
     double mPresentSeconds;
     double mWaitSeconds;
     u32 mStatsDraws;
+    u32 mStatsWet = 0;
     u32 mStatsUploads;
     u32 mStatsVerts;
 };

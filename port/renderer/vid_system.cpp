@@ -367,15 +367,16 @@ void VidSystem::Flip(bool scanSurface)
             if (mStatsStart > 0.0)
             {
                 const double n = mStatsInterval;
-                fprintf(stderr, "glstats frame %u: %.1f fps, %.1f draw calls, %.0f vertices, %.1f uploads, post+present+swap %.3f ms, gpu wait %.3f ms per frame\n",
+                fprintf(stderr, "glstats frame %u: %.1f fps, %.1f draw calls, %.0f vertices, %.1f uploads, post+present+swap %.3f ms, gpu wait %.3f ms, %.1f wet blood draws per frame\n",
                         mFrame, n / (t1 - mStatsStart), (mRenderer.GetDrawCallCount() - mStatsDraws) / n,
                         (mRenderer.GetVertexCount() - mStatsVerts) / n, (mRenderer.GetUploadCount() - mStatsUploads) / n,
-                        mPresentSeconds * 1000.0 / n, mWaitSeconds * 1000.0 / n);
+                        mPresentSeconds * 1000.0 / n, mWaitSeconds * 1000.0 / n, (mRenderer.GetWetDrawCount() - mStatsWet) / n);
             }
             mStatsStart = t1;
             mPresentSeconds = 0.0;
             mWaitSeconds = 0.0;
             mStatsDraws = mRenderer.GetDrawCallCount();
+            mStatsWet = mRenderer.GetWetDrawCount();
             mStatsUploads = mRenderer.GetUploadCount();
             mStatsVerts = mRenderer.GetVertexCount();
         }

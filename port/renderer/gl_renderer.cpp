@@ -441,7 +441,7 @@ const char* kSceneFS =
     "    oColor = t * c;\n"
     "    if (uAoDebug != 0 && vAo > 0.0) oColor.rgb = vec3(ao) * t.a;\n"
     // GTA2_SUN_DEBUG=1: the sun reaching each pixel in grey; 2: the world position (x, y in blocks, z in eighths).
-    "    if (uSunDebug != 0 && uSun > 0.0 && vAo > 0.0) oColor.rgb = (uSunDebug == 1 ? vec3(SunLight(worldDx, worldDy)) : vec3(fract(vWorld.xy), vWorld.z / 8.0)) * t.a;\n"
+    "    if (uSunDebug != 0 && uSunDebug < 3 && uSun > 0.0 && vAo > 0.0) oColor.rgb = (uSunDebug == 1 ? vec3(SunLight(worldDx, worldDy)) : vec3(fract(vWorld.xy), vWorld.z / 8.0)) * t.a;\n"
     "    if (PIXEL_LIT) oColor.rgb += min(gHaze, vec3(0.3)) * t.a;\n"
     "    vec3 emissive = vec3(0.0);\n"
     "    if (uHasEmissive != 0 && uNight > 0.001)\n"
@@ -518,7 +518,7 @@ const char* kSceneFS =
     "        oColor.a = 0.0;\n"
     "    }\n"
     // GTA2_SUN_DEBUG=3: a wet draw's raw night highlight, magenta where the 0.8 cap takes over.
-    "    if (uSunDebug == 3 && uWet >= 0.0) oColor.rgb = (gWetRaw > 0.8 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, gWetRaw * 1.25, 0.0)) * t.a;\n"
+    "    if (uSunDebug == 3 && uWet >= 0.0) oColor.rgb = (gWetRaw > 0.8 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, gWetRaw * 1.25, 0.3)) * t.a;\n"
     "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55 + specGlow * 0.45, oColor.a);\n"
     "#endif\n"
     "}\n";
@@ -2261,6 +2261,7 @@ void GLRenderer::SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth
 void GLRenderer::SetWet(f32 wetness)
 {
     mWet = wetness < 0.0f ? -1 : static_cast<s32>(fminf(wetness, 1.0f) * 32.0f + 0.5f);
+    mWetDraws += wetness >= 0.0f ? 1 : 0;
 }
 
 void GLRenderer::SetSun(const f32* pDir, f32 share, const f32* pShade)
