@@ -1227,6 +1227,11 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
     {
         *pIsHires = pData->mHires;
     }
+    if (pGrow && pData->mHires)
+    {
+        pGrow[0] = pData->mGrow[variant][0][0];
+        pGrow[1] = pData->mGrow[variant][0][1];
+    }
     return pData->mTex[variant];
 }
 
