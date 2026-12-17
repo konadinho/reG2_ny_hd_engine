@@ -70,6 +70,7 @@ void PollToggleKey(VidSystem* pSys)
 static bool sEmissive = false;
 static bool sSpriteSpecular = false;
 static bool sDayReflections = false;
+static bool sWetBlood = false;
 
 void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighting, int textureFilter, int msaa, bool softShadows)
 {
@@ -77,6 +78,7 @@ void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighti
     sGameOptions.mEmissive = sEmissive;
     sGameOptions.mSpriteSpecular = sSpriteSpecular;
     sGameOptions.mDayReflections = sDayReflections;
+    sGameOptions.mWetBlood = sWetBlood;
     sGameOptions.mTrueColour = trueColour;
     sGameOptions.mBloom = bloomTenths / 10.0f;
     sGameOptions.mPerPixelLighting = perPixelLighting;
@@ -127,6 +129,17 @@ void port_SetDayReflections(bool enabled)
 {
     sDayReflections = enabled;
     sGameOptions.mDayReflections = enabled;
+    sHasGameOptions = true;
+    if (sVidSystem)
+    {
+        sVidSystem->SetConfiguredOptions(sGameOptions);
+    }
+}
+
+void port_SetWetBlood(bool enabled)
+{
+    sWetBlood = enabled;
+    sGameOptions.mWetBlood = enabled;
     sHasGameOptions = true;
     if (sVidSystem)
     {

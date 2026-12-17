@@ -160,6 +160,7 @@ const char* kSceneFS =
     "uniform float uNight;\n"
     "uniform sampler2D uGloss;\n"
     "uniform int uHasGloss;\n"
+    "uniform float uWet;\n"
     "uniform sampler2D uNormal;\n"
     "uniform int uHasNormal;\n"
     "uniform sampler2D uDayEnv;\n"
@@ -335,6 +336,8 @@ const char* kSceneFS =
     "    if (uHasGloss != 0)\n"
     "    {\n"
     "        gGloss = texture(uGloss, uv).rgb;\n"
+    // WET BLOOD: the pool's wetness, from its age, takes the gloss with it (uWet below 0 for any other draw).
+    "        if (uWet >= 0.0) gGloss.r *= uWet;\n"
     "        float det = uvDx.x * uvDy.y - uvDx.y * uvDy.x;\n"
     "        if (abs(det) > 1e-10 && gGloss.r > 0.01)\n"
     "        {\n"
@@ -385,6 +388,8 @@ const char* kSceneFS =
     "        float nightTintShare = dayReflActive ? (1.0 - dayShare) : 1.0;\n"
     "        vec3 skyTint = (uAmbient / 255.0) * gGloss.r * (0.04 + 0.38 * fresnel * skyGrad + 0.24 * glassMask * skyGrad) * t.a * nightTintShare;\n"
     "        specGlow = gSpec * t.a;\n"
+    // A lamp over a pool never clips: blood is dark, and a highlight stays a highlight.
+    "        if (uWet >= 0.0) specGlow = min(specGlow, vec3(0.42));\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
     "    }\n"
     "    if (dayReflActive)\n"
@@ -801,6 +806,7 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         mUniHasDayEnv = gl.glGetUniformLocation(mProgram, "uHasDayEnv");
         mUniDayReflections = gl.glGetUniformLocation(mProgram, "uDayReflections");
         mUniSpriteSpecular = gl.glGetUniformLocation(mProgram, "uSpriteSpecular");
+        mUniWet = gl.glGetUniformLocation(mProgram, "uWet");
         gl.glUniform1i(mUniEmissive, kEmissiveUnit);
         gl.glUniform1i(mUniGloss, kGlossUnit);
         gl.glUniform1i(mUniNormal, kNormalUnit);
@@ -1950,13 +1956,19 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
         state |= RS_NO_TEXTURE;
         pTex = 0;
     }
-    if (!mBatch.empty() && (pTex != mBatchTex || state != mBatchState || (s32)mBatch.size() + count > kMaxBatchVerts))
+    if (!mBatch.empty() && (pTex != mBatchTex || state != mBatchState || mWet != mBatchWet || (s32)mBatch.size() + count > kMaxBatchVerts))
     {
         Flush();
     }
     mBatchTex = pTex;
     mBatchState = state;
+    mBatchWet = mWet;
     mBatch.insert(mBatch.end(), pVerts, pVerts + count);
+}
+
+void GLRenderer::SetWet(f32 wetness)
+{
+    mWet = wetness < 0.0f ? -1 : static_cast<s32>(fminf(wetness, 1.0f) * 32.0f + 0.5f);
 }
 
 void GLRenderer::Flush()
@@ -2016,6 +2028,7 @@ void GLRenderer::Flush()
             gl.glBindSampler(kEmissiveUnit, emMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
             gl.glActiveTexture(GL_TEXTURE0);
         }
+        gl.glUniform1f(mUniWet, mBatchWet < 0 ? -1.0f : mBatchWet / 32.0f);
         const GLuint glId = ((mOptions.mSpriteSpecular || mOptions.mDayReflections) && mBatchTex) ? mBatchTex->mGlossId : 0;
         gl.glUniform1i(mUniHasGloss, glId ? 1 : 0);
         if (glId)

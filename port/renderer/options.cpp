@@ -154,7 +154,7 @@ void OptionsFile::Update()
         next.mPerPixelLighting != mEffective.mPerPixelLighting || next.mTextureFilter != mEffective.mTextureFilter ||
         next.mMsaa != mEffective.mMsaa || next.mSoftShadows != mEffective.mSoftShadows ||
         next.mEmissive != mEffective.mEmissive || next.mSpriteSpecular != mEffective.mSpriteSpecular ||
-        next.mDayReflections != mEffective.mDayReflections)
+        next.mDayReflections != mEffective.mDayReflections || next.mWetBlood != mEffective.mWetBlood)
     {
         next.mGeneration++;
     }

@@ -118,6 +118,7 @@ class GLRenderer : public IRenderer
     void SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength);
     void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
     void SetSun(const f32* pDir, f32 share, const f32* pShade);
+    void SetWet(f32 wetness);
     void DrawHaze(const RHazeParams& params);
     void AddHeat(const RVertex* pVerts, s32 count, RTexture* pTex, f32 level);
 
@@ -204,6 +205,10 @@ class GLRenderer : public IRenderer
     GLint mUniHasDayEnv = -1;
     GLint mUniDayReflections = -1;
     GLint mUniSpriteSpecular = -1;
+    GLint mUniWet = -1;
+    // WET BLOOD (SetWet): the wetness of the draws now, in 32nds, -1 for none; and of the batch being collected.
+    s32 mWet = -1;
+    s32 mBatchWet = -1;
     GLuint mDayEnvId = 0;
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;

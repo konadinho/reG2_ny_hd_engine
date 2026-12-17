@@ -15,6 +15,7 @@
 #include "net_hooks.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
+#include "wet_blood.hpp"
 #include <math.h>
 #include <string.h>
 
@@ -853,6 +854,8 @@ void DrawGround()
             verts[i + 4].y = wy;
             verts[i + 4].z = z;
         }
+        // WET BLOOD: a fresh track shines (its frames, dryer one by one, carry the drying).
+        PortWetBlood::Set(1.0f);
         pgbh_DrawQuad(gLightingDrawFlag | 0x2180u, pTexture, verts, 255);
     }
 
@@ -861,6 +864,7 @@ void DrawGround()
     f32 ru, rv;
     if (!RedTexel(0, &pRed, &ru, &rv))
     {
+        PortWetBlood::End();
         return;
     }
     for (s32 n = 0; n < kMaxPrints; n++)
@@ -906,6 +910,7 @@ void DrawGround()
                     verts[i].u = ru;
                     verts[i].v = rv;
                 }
+                PortWetBlood::Set(keep / 12.0f);
                 pgbh_DrawQuad(gLightingDrawFlag | 0x2180u, pRed, verts, 255);
             }
         }
@@ -966,10 +971,13 @@ void DrawGround()
                     verts[i].u = ux + 0.5f;
                     verts[i].v = uy + 0.5f;
                 }
+                PortWetBlood::Set(keep / 8.0f);
                 pgbh_DrawQuad(gLightingDrawFlag | 0x80u, pPoolTexture, verts, 255);
             }
         }
     }
+    // WET BLOOD: the draws after these are not blood. (Set once per print, so the batches hold.)
+    PortWetBlood::End();
     if (!live)
     {
         sLayersUsed &= ~(1u << layer);

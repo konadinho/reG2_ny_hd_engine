@@ -66,6 +66,7 @@ enum Id
     kSpriteSunShadows,
     kGibs,
     kGibsByCars,
+    kWetBlood,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -136,6 +137,8 @@ bool SpriteSunShadows();
 // GIBS and GIBS BY CARS: peds come apart in explosions, and run down by cars (gibs.hpp).
 bool Gibs();
 bool GibsByCars();
+// WET BLOOD: fresh pools of blood shine and dry (wet_blood.hpp); needs BLOOD.
+bool WetBlood();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
 // level starts at.

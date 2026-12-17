@@ -38,6 +38,7 @@ void port_SetHiresTextures(bool enabled);
 void port_SetEmissive(bool enabled);
 void port_SetSpriteSpecular(bool enabled);
 void port_SetDayReflections(bool enabled);
+void port_SetWetBlood(bool enabled);
 void port_SetPedInbetweens(bool enabled);
 int port_MaxMsaaSamples();
 unsigned port_RegistryGeneration();
@@ -58,7 +59,7 @@ namespace PortSettings
 // No DAY-NIGHT CYCLE without SDL: its settings would stay greyed.
 const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 #if defined(GTA2_PORT_SDL)
-                            kBloodEffects, kGibs, kGibsByCars,
+                            kBloodEffects, kWetBlood, kGibs, kGibsByCars,
 #endif
 #if defined(GTA2_UPDATE_CHECK)
                             kUpdateCheck,
@@ -109,7 +110,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -425,6 +426,10 @@ const Translation kTranslations[] = {
     {L"CARS TOO TEAR APART THE PEDS THEY KILL", NULL, NULL,
      {L"LES AUTOS AUSSI DECHIQUETTENT LES PIETONS QU'ELLES TUENT", L"AUCH AUTOS ZERFETZEN DIE PASSANTEN, DIE SIE TÖTEN",
       L"ANCHE LE AUTO FANNO A PEZZI I PEDONI CHE UCCIDONO", L"LOS COCHES TAMBIÉN DESPEDAZAN A LOS PEATONES QUE MATAN"}},
+    {L"WET BLOOD", NULL, NULL, {L"SANG FRAIS", L"FRISCHES BLUT", L"SANGUE FRESCO", L"SANGRE FRESCA"}},
+    {L"FRESH BLOOD SHINES IN THE SUN AND UNDER STREET LIGHTS, THEN DRIES", NULL, NULL,
+     {L"LE SANG FRAIS BRILLE AU SOLEIL ET SOUS LES LAMPADAIRES, PUIS SECHE", L"FRISCHES BLUT GLAENZT IN DER SONNE UND UNTER STRASSENLATERNEN, DANN TROCKNET ES",
+      L"IL SANGUE FRESCO LUCCICA AL SOLE E SOTTO I LAMPIONI, POI SECCA", L"LA SANGRE FRESCA BRILLA AL SOL Y BAJO LAS FAROLAS, Y LUEGO SE SECA"}},
     {L"SOFT", NULL, "r2_195", {L"DOUCES", L"WEICH", L"MORBIDE", L"SUAVES"}},
     {L"PRESET", NULL, "r2_196", {L"PRESET", L"VOREINSTELLUNG", L"PRESET", L"PREAJUSTE"}},
     {L"CLASSIC", NULL, "r2_197", {L"CLASSIQUE", L"KLASSISCH", L"CLASSICO", L"CLÁSICO"}},
@@ -739,6 +744,8 @@ const char* ScreenName(Id id)
             return "gibs";
         case kGibsByCars:
             return "gibs_car";
+        case kWetBlood:
+            return "gl_wet_blood";
         case kMinimap:
             return "port_minimap";
         case kMinimapOnly:
@@ -1403,7 +1410,7 @@ Id Requirement(Id id)
     {
         return kMinimap;
     }
-    if (id == kBloodEffects || id == kGibs)
+    if (id == kBloodEffects || id == kGibs || id == kWetBlood)
     {
         return kBlood;
     }
@@ -1589,6 +1596,8 @@ const wchar_t* Help(Id id)
             return L"EXPLOSIONS TEAR PEDS APART";
         case kGibsByCars:
             return L"CARS TOO TEAR APART THE PEDS THEY KILL";
+        case kWetBlood:
+            return L"FRESH BLOOD SHINES IN THE SUN AND UNDER STREET LIGHTS, THEN DRIES";
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -1699,6 +1708,11 @@ bool GibsByCars()
     return Screen(kGibsByCars) != 0;
 }
 
+bool WetBlood()
+{
+    return Enabled(kWetBlood) && Screen(kWetBlood) != 0;
+}
+
 // The original's max_frame_rate is not read: off, it ran the game as fast as the machine.
 s32 MaxFps()
 {
@@ -1788,6 +1802,7 @@ void ApplyRenderOptions()
     port_SetEmissive(gRegistry.Get_Screen_Setting("gl_emissive", 0) != 0);
     port_SetSpriteSpecular(gRegistry.Get_Screen_Setting("gl_sprite_specular", 0) != 0);
     port_SetDayReflections(gRegistry.Get_Screen_Setting("gl_day_reflections", 0) != 0);
+    port_SetWetBlood(Screen(kWetBlood) != 0);
     port_SetPedInbetweens(gRegistry.Get_Screen_Setting("gl_ped_inbetweens", 0) != 0);
 #endif
 }
@@ -2096,6 +2111,10 @@ void Change(Id id, s32 delta)
         case kMinimap:
         case kMinimapOnly:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
+            break;
+        case kWetBlood:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
+            ApplyRenderOptions();
             break;
         case kInfiniteLives:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);

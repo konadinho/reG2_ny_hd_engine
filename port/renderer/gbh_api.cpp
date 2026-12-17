@@ -249,6 +249,7 @@ bool gHiresTextures = false;
 bool gEmissive = false;
 bool gSpriteSpecular = false;
 bool gDayReflections = false;
+bool gWetBlood = false;
 bool gDayEnvAttempted = false;
 bool gPedInbetweens = false;
 s32 gDrawSubFrame = 0;
@@ -1119,7 +1120,13 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 std::string glPath = sidecarStem + "_gloss.png";
                 std::vector<u32> glPx;
                 s32 glW = 0, glH = 0;
-                if (LoadPngRgba(glPath.c_str(), &glPx, &glW, &glH))
+                // WET BLOOD: a blood sprite's own mask, for its frame, stands in for the plain one.
+                bool wet = false;
+                if (gWetBlood)
+                {
+                    wet = LoadPngRgba((sidecarStem + "_wet.png").c_str(), &glPx, &glW, &glH);
+                }
+                if (wet || LoadPngRgba(glPath.c_str(), &glPx, &glW, &glH))
                 {
                     for (u32 bit = 0; bit < 5; bit++)
                     {
@@ -1150,7 +1157,12 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 std::string nPath = sidecarStem + "_n.png";
                 std::vector<u32> nPx;
                 s32 nW = 0, nH = 0;
-                if (LoadPngRgba(nPath.c_str(), &nPx, &nW, &nH))
+                bool wetN = false;
+                if (gWetBlood)
+                {
+                    wetN = LoadPngRgba((sidecarStem + "_wet_n.png").c_str(), &nPx, &nW, &nH);
+                }
+                if (wetN || LoadPngRgba(nPath.c_str(), &nPx, &nW, &nH))
                 {
                     for (u32 bit = 0; bit < 5; bit++)
                     {
@@ -1254,6 +1266,12 @@ void SyncOptions()
     if (spec != gSpriteSpecular)
     {
         gSpriteSpecular = spec;
+        gTextureEpoch++;
+    }
+    const bool wetBlood = gRenderer->Options().mWetBlood;
+    if (wetBlood != gWetBlood)
+    {
+        gWetBlood = wetBlood;
         gTextureEpoch++;
     }
     const bool dayRefl = gRenderer->Options().mDayReflections;
@@ -2263,6 +2281,15 @@ void port_SetPedInbetweens(bool enabled)
             std::fill(kv.second.mSubFrameCounts.begin(), kv.second.mSubFrameCounts.end(), 0xFF);
         }
         gTextureEpoch++;
+    }
+}
+
+// WET BLOOD (port/src/wet_blood.cpp): the draws that follow are blood at that wetness, 0..1; below 0 for none.
+void port_SetWetScale(f32 wetness)
+{
+    if (gRenderer)
+    {
+        gRenderer->SetWet(wetness);
     }
 }
 
