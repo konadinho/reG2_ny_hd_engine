@@ -424,7 +424,8 @@ const char* kSceneFS =
     "    float ao = uAo > 0.0 && vAo > 0.0 ? Occlusion(worldDx, worldDy) : 1.0;\n"
     // SUN SHADOWS take the sun's share of the ambient light; the sky's stays, a little bluer. Not the lights.
     "    vec3 sun = vec3(1.0);\n"
-    "    if (uSun > 0.0 && vAo > 0.0 && uAdditive == 0 && t.a > 0.004) sun = mix(uSunShade, vec3(1.0), SunLight(worldDx, worldDy));\n"
+    "    float sunVis = 1.0;\n"
+    "    if (uSun > 0.0 && vAo > 0.0 && uAdditive == 0 && t.a > 0.004) { sunVis = SunLight(worldDx, worldDy); sun = mix(uSunShade, vec3(1.0), sunVis); }\n"
     "    if (PIXEL_LIT)\n"
     "    {\n"
     // Ambient occlusion takes the ambient light and a quarter of the lights' (kAoOfLights in gbh_api.cpp). A tinted
@@ -452,6 +453,7 @@ const char* kSceneFS =
     "    float dayShare = clamp(1.0 - uNight, 0.0, 1.0);\n"
     "    bool dayReflActive = (uDayReflections != 0 && uHasDayEnv != 0 && uHasNormal != 0 && uAdditive == 0 && dayShare > 0.001);\n"
     "    vec3 specGlow = vec3(0.0);\n"
+    "    float gWetRaw = 0.0;\n"
     "    if (uSpriteSpecular != 0 && uHasGloss != 0 && gGloss.r > 0.01)\n"
     "    {\n"
     "        float fresnel = pow(1.0 - clamp(gNorm.z, 0.0, 1.0), 1.35);\n"
@@ -461,7 +463,7 @@ const char* kSceneFS =
     "        vec3 skyTint = (uAmbient / 255.0) * gGloss.r * (0.04 + 0.38 * fresnel * skyGrad + 0.24 * glassMask * skyGrad) * t.a * nightTintShare;\n"
     "        specGlow = gSpec * t.a;\n"
     // A lamp over a pool never clips: blood is dark, and a highlight stays a highlight.
-    "        if (uWet >= 0.0) specGlow = min(specGlow, vec3(0.42));\n"
+    "        if (uWet >= 0.0) { vec3 raw = gSpec * t.a * 2.6; specGlow = 0.80 * (1.0 - exp(-raw / 0.80)); gWetRaw = max(raw.r, max(raw.g, raw.b)); }\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
     "    }\n"
     "    if (dayReflActive)\n"
@@ -499,6 +501,11 @@ const char* kSceneFS =
     "            {\n"
     "                float rim = 0.10 + 2.2 * (1.0 - worldN.z);\n"
     "                oColor.rgb = min(oColor.rgb + envCol * (glossW * rim * dayShare * nCov * t.a * 0.55), max(oColor.rgb, vec3(0.90)));\n"
+    "                vec3 H = normalize(uSunDir + vec3(0.0, 0.0, 1.0));\n"
+    "                float ndh = max(dot(worldN, H), 0.0);\n"
+    "                float glint = pow(ndh, 36.0) * 1.6 + pow(ndh, 8.0) * 0.16;\n"
+    "                vec3 warm = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.96, 0.88), smoothstep(0.30, 0.85, uSunDir.z));\n"
+    "                oColor.rgb = min(oColor.rgb + warm * (glint * sunVis * min(uSun, 1.0) * dayShare * glossW * nCov * t.a), vec3(0.97));\n"
     "            }\n"
     "        }\n"
     "    }\n"
