@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for nyc1999 (2026-12-17).
 // gbh_* render API on top of IRenderer. Logic ported from GTA2Hax d3ddll.cpp; portable C++.
 #include "gbh_api.hpp"
 #include "port_exports.hpp"
@@ -1665,7 +1665,8 @@ const u32 FLAG_SOFT_SHADOW = 0x40000000u;
 // is a tint that the light, ambient included, multiplies, where the game's sprites take theirs from the texture.
 const u32 FLAG_TINTED = 0x10000000u;
 
-// Grows a sprite quad (corners in the order of increasing u, then v) by its blur radius plus a texel.
+// Grows a sprite quad (corners in the order of increasing u, then v) by its blur radius plus a texel; the corners'
+// largest, where they differ (nyc1999: a sun shadow softer toward its tip).
 void ExpandShadow(Vert* pVerts)
 {
     const f32 du = pVerts[1].u - pVerts[0].u;
@@ -1674,7 +1675,12 @@ void ExpandShadow(Vert* pVerts)
     {
         return;
     }
-    const f32 e = ((pVerts[0].diff >> 16) & 0xFF) / 32.0f + 1.0f;
+    u32 blur = 0;
+    for (s32 i = 0; i < 4; i++)
+    {
+        blur = ((pVerts[i].diff >> 16) & 0xFF) > blur ? ((pVerts[i].diff >> 16) & 0xFF) : blur;
+    }
+    const f32 e = blur / 32.0f + 1.0f;
     for (s32 k = 0; k < 8; k += 4)
     {
         const f32 ux = (pVerts[k + 1].x - pVerts[k].x) / du, uy = (pVerts[k + 1].y - pVerts[k].y) / du;
