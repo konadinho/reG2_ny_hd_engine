@@ -5,6 +5,60 @@ static bool IsDrivePath(const char* path)
     return ((path[0] | 0x20) >= 'a' && (path[0] | 0x20) <= 'z') && path[1] == ':' && (path[2] == '\\' || path[2] == '/');
 }
 
+#include <stdio.h>
+
+const char* port_resolve_path(const char* path, char* out);
+bool port_ModArtOn(); // registry.cpp
+
+// The mod's files that stand in for the game's are in data\nyc1999: for a read of data\X, the path of its counterpart
+// there, false for a write, another folder or data\nyc1999 itself.
+static bool ModPath(const char* path, const char* mode, char* out, size_t size)
+{
+    const auto starts = [](const char* p, const char* prefix) // any case, / as \, the prefix in lower case
+    {
+        for (; *prefix; p++, prefix++)
+        {
+            const char c = *p == '/' ? '\\' : (*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+            if (c != *prefix)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (const char* m = mode; *m; m++)
+    {
+        if (*m == 'w' || *m == 'a' || *m == '+')
+        {
+            return false;
+        }
+    }
+    if (!starts(path, "data\\") || starts(path + 5, "nyc1999\\"))
+    {
+        return false;
+    }
+    snprintf(out, size, "data\\nyc1999\\%s", path + 5);
+    return true;
+}
+
+// NYC1999 ART's file for the read, NULL if it has none or is off.
+static FILE* OpenModFile(const char* path, const char* mode)
+{
+    char mod[1024];
+    char real[4096];
+    if (!ModPath(path, mode, mod, sizeof(mod)))
+    {
+        return NULL;
+    }
+    FILE* pFile = fopen(port_resolve_path(mod, real), mode);
+    if (pFile && !port_ModArtOn())
+    {
+        fclose(pFile);
+        pFile = NULL;
+    }
+    return pFile;
+}
+
 #if defined(_WIN32)
 #include <io.h>
 #include <limits.h>
@@ -29,6 +83,10 @@ const char* port_resolve_path(const char* path, char* out)
 
 FILE* port_fopen(const char* path, const char* mode)
 {
+    if (FILE* pFile = OpenModFile(path, mode))
+    {
+        return pFile;
+    }
     char real[PATH_MAX];
     return fopen(port_resolve_path(path, real), mode);
 }
@@ -190,6 +248,10 @@ const char* port_resolve_path(const char* path, char* out)
 
 FILE* port_fopen(const char* path, const char* mode)
 {
+    if (FILE* pFile = OpenModFile(path, mode))
+    {
+        return pFile;
+    }
     char real[PATH_MAX];
     return fopen(port_resolve_path(path, real), mode);
 }

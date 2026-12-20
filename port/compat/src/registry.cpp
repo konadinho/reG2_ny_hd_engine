@@ -364,6 +364,24 @@ void SaveUnsaved()
 }
 } // namespace
 
+// NYC1999 ART, for crt.cpp's file opening: read here, not through the Win32 calls the game makes.
+bool port_ModArtOn()
+{
+    Load();
+    const auto key = Keys().find(Lower("HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen"));
+    if (key == Keys().end())
+    {
+        return false;
+    }
+    const auto value = key->second.mValues.find("mod_nyc1999_art");
+    if (value == key->second.mValues.end())
+    {
+        return false;
+    }
+    const Value& v = value->second.second;
+    return v.mType == REG_DWORD && !v.mData.empty() && v.mData[0] != 0;
+}
+
 unsigned port_RegistryGeneration()
 {
     return sGeneration;

@@ -106,7 +106,7 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
 // The NYC1999 pages: without SDL there is nothing of the mod to set, and no menu line leads to them.
 const Id kNycLookSettings[] = {kNycLook,
-                               kNycArtGroup, kNycHdTextures, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
+                               kNycArtGroup, kNycArt, kNycHdTextures, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
 #if defined(GTA2_NYC_SUN_GLINT)
                                kNycSunOnCars,
 #endif
@@ -126,7 +126,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
@@ -804,6 +804,8 @@ const char* ScreenName(Id id)
             return "gl_lamp_mirror";
         case kNycSunOnCars:
             return "gl_sun_glint";
+        case kNycArt:
+            return "mod_nyc1999_art";
         default:
             return "car_headlights";
     }
@@ -1720,6 +1722,11 @@ const wchar_t* Missing(Id id)
         case kNycLook:
         case kNycDusk:
             return Profile().empty() ? L"NEEDS DATA\\NYC1999\\PROFILE.INI" : NULL;
+        case kNycArt:
+        {
+            static const bool sHas = HasFile("data\\nyc1999\\wil.sty");
+            return sHas ? NULL : L"NEEDS THE MOD'S FILES IN DATA\\NYC1999";
+        }
         case kNycHdTextures:
         {
             static const bool sHas = HasFile("data\\hires\\wil\\sprite_0000.png") || HasFile("data\\hires\\ste\\sprite_0000.png") ||
@@ -1766,6 +1773,11 @@ bool NycCarNameBottom()
 bool NycBriefBackdrop()
 {
     return Screen(kNycBriefBackdrop) != 0;
+}
+
+bool NycArt()
+{
+    return Screen(kNycArt) != 0;
 }
 
 bool NycMinimap()
@@ -1980,6 +1992,8 @@ const wchar_t* Help(Id id)
             return L"YOU NEVER RUN OUT OF LIVES: NO GAME OVER";
         case kNycLook:
             return L"EVERY NYC1999 CHANGE ON THESE TWO PAGES AT ONCE";
+        case kNycArt:
+            return L"THE MOD'S CITY, CARS AND TEXT. APPLIES ON THE NEXT LEVEL, TITLE SCREENS AFTER A RESTART";
         case kNycHdTextures:
             return L"HIGH RESOLUTION ART, WITH ITS SMOKE, BLOOD ON CARS AND SKID COLOURS";
         case kNycGlowWindows:

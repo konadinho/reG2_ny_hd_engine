@@ -85,6 +85,7 @@ enum Id
     kNycBriefBackdrop,
     kNycLampMirror, // not built yet: in no page without GTA2_NYC_LAMP_MIRROR
     kNycSunOnCars,  // not built yet: in no page without GTA2_NYC_SUN_GLINT
+    kNycArt,        // the mod's files in data\nyc1999 (compat/src/crt.cpp)
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -147,6 +148,7 @@ const wchar_t* Missing(Id id);
 bool NycCarNameBottom();
 bool NycBriefBackdrop();
 bool NycMinimap();
+bool NycArt();
 // Changing the language reloads the text table and lays the frontend's or the HUD's texts out again.
 void Change(Id id, s32 delta);
 
