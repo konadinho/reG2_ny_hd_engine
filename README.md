@@ -12,6 +12,25 @@ This repository is **only the engine**. It contains no GTA2 files and none of th
 > [reG2's releases](https://github.com/reG2-project/reG2/releases). For what reG2 itself is and does (platforms,
 > options, multiplayer, saves), read the [upstream README](https://github.com/reG2-project/reG2#readme).
 
+## Screenshots
+
+Downtown with every NYC 1999 setting on. Captured from the game, at 1080p.
+
+| | |
+|---|---|
+| ![Downtown at noon](docs/images/nyc1999/noon.jpg) | ![Downtown at dusk](docs/images/nyc1999/dusk.jpg) |
+| Noon | Dusk, the lamps and windows come on |
+| ![Downtown at night](docs/images/nyc1999/night.jpg) | ![Downtown at dawn](docs/images/nyc1999/dawn.jpg) |
+| Night: headlights and lit windows | Dawn |
+
+**One street through the day**, from midnight to 22:00:
+
+![The same street from midnight to 22:00](docs/images/nyc1999/daynight.gif)
+
+**Weapons** (a [MP4 with the whole screen](docs/images/nyc1999/weapons.mp4)):
+
+![A shoot-out on the pavement](docs/images/nyc1999/weapons.gif)
+
 ## What this fork adds
 
 Everything is a setting in the game's registry file (`gta2_registry.ini`). **A new profile, or an older one the first time this build opens it, gets all of them on**
@@ -41,6 +60,32 @@ options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause 
 
 The changes are in `port/` (renderer, lighting, day and night, settings and menus) with small hooks in `Source/`
 (`sprite.cpp`, `Hud.cpp`, `Ped.cpp`, `char.cpp` and a few more). The commit history has one commit per step.
+
+## Install
+
+> [!NOTE]
+> The ready-to-play build is in a **private** repository for now, because it contains the game's data. The links
+> below will point to a public place soon. You need access to the repository to use them.
+
+**The easy way (Windows 10 or later, 64-bit):**
+
+1. Get the build: `git clone https://github.com/konadinho/ny_hd_full.git`, or open that page and use
+   Code > Download ZIP, then unzip it. Keep the path short and free of special characters.
+2. Run `play.bat`. It starts `reg2.exe` with the game folder set to the unzipped folder.
+3. Everything starts on: open **NYC1999 LOOK** and **NYC1999 EFFECTS** in OPTIONS to switch parts off.
+
+**Tips**
+
+- The first start may take longer than the next ones.
+- Saves and settings stay in the folder (`gta2_registry.ini`, `player\`), so you can keep several copies side by side.
+- To update a clone: `git pull`. If you changed settings in the game, run `git stash` before and `git stash pop` after.
+- If it runs slowly, turn off, in this order: SUN SHADOWS, SHADOWS FOLLOW SUN, WINDOW LIGHT, DAY REFLECTIONS.
+  The **NYC1999 LOOK** entry at the top of the first page sets everything at once.
+- A pad, mouse and keyboard all work, as in reG2.
+- Nothing shows the mod's art? Check NYC1999 ART is on, and that `data\nyc1999` exists.
+- macOS and Linux: build the engine from source (below). The mod's data folder is the same.
+
+**Building it yourself:** see [Build](#build), then copy the mod's `data\nyc1999` next to the game's data.
 
 ## Build
 
