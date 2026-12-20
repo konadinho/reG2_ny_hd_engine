@@ -176,6 +176,41 @@ bool EnableMovieOnce()
     return true;
 }
 
+// The NYC 1999 settings on, once per profile (port_nyc1999_default). Only a setting the profile does not hold yet
+// is set, so a value chosen before stays, and one switched off afterwards stays off. True if it changed the settings.
+bool EnableNycOnce()
+{
+    Key& screen = GetKey("HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen");
+    if (screen.mValues.count("port_nyc1999_default"))
+    {
+        return false;
+    }
+    static const char* const kOn[] = {"mod_nyc1999_art",        "port_car_lights_ini",   "gl_lamp_hemisphere", "gl_hires_textures",
+                                      "gl_emissive",            "gl_emissive_lights",    "gl_sprite_specular", "gl_day_reflections",
+                                      "gl_ped_inbetweens",      "port_minimap_custom",   "hud_carname_bottom", "hud_brief_backdrop",
+                                      "gl_sun_shadows",         "gl_sprite_sun_shadows", "gibs",               "gibs_car",
+                                      "gl_wet_blood"};
+    const DWORD on = 1;
+    for (const char* pName : kOn)
+    {
+        if (!screen.mValues.count(Lower(pName)))
+        {
+            SetValue(screen, pName, REG_DWORD, &on, 4);
+        }
+    }
+    // The dusk window (17:30 to 20:30, in tenths of an hour) and the night tint of the mod's look.
+    const DWORD duskStart = 175, duskEnd = 205;
+    if (!screen.mValues.count("day_dusk_start") && !screen.mValues.count("day_dusk_end") && !screen.mValues.count("day_night_tint"))
+    {
+        SetValue(screen, "day_dusk_start", REG_DWORD, &duskStart, 4);
+        SetValue(screen, "day_dusk_end", REG_DWORD, &duskEnd, 4);
+        static const char kTint[] = "0.92,0.96,1.08";
+        SetValue(screen, "day_night_tint", REG_SZ, kTint, sizeof(kTint));
+    }
+    SetValue(screen, "port_nyc1999_default", REG_DWORD, &on, 4);
+    return true;
+}
+
 // Unless the stored language has its data\<code>.gxt (a port language: its translation and e.gxt): the system's
 // first one there, else English, else the first there. True if it changed the settings.
 bool ChooseLanguage()
@@ -255,6 +290,7 @@ void Load()
     {
         SetDefaults();
         EnableMovieOnce();
+        EnableNycOnce();
         ChooseLanguage();
         Save();
         return;
@@ -316,7 +352,7 @@ void Load()
         }
     }
     fclose(f);
-    if (SetDefaults() | EnableMovieOnce() | ChooseLanguage())
+    if (SetDefaults() | EnableMovieOnce() | EnableNycOnce() | ChooseLanguage())
     {
         Save();
     }
