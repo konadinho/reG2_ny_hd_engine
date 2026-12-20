@@ -775,13 +775,99 @@ u8 Paint(const Style& st, s32 y, const s32 d[4])
     return best >= 0 ? st.mSide[best][d[best]] : Fill(st, y);
 }
 
-// A letter being assembled: each pixel keeps its reach in the letter it came from (-1: to be painted).
+// A pixel off the fill in the font's edges and shadow: the side of its nearest fill pixel (across a counter, each half
+// its stroke's) at that depth, or 0 past every side's colours.
+u8 DressAt(const Style& st, const Img& fill, s32 x, s32 y)
+{
+    const s32 size[4] = {static_cast<s32>(st.mSide[kLeft].size()),
+                         static_cast<s32>(st.mSide[kRight].size()),
+                         static_cast<s32>(st.mSide[kTop].size()),
+                         static_cast<s32>(st.mSide[kBottom].size())};
+    const s32 rank[4] = {3, 1, 2, 0};
+    s32 best = -1, bestDepth = 1 << 30;
+    for (s32 dy = -size[kBottom]; dy <= size[kTop]; dy++)
+    {
+        for (s32 dx = -size[kRight]; dx <= size[kLeft]; dx++)
+        {
+            if (!fill.At(x + dx, y + dy))
+            {
+                continue;
+            }
+            const s32 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            const s32 k = ax >= ay ? (dx > 0 ? kLeft : kRight) : (dy > 0 ? kTop : kBottom);
+            const s32 depth = ax >= ay ? ax : ay;
+            if (depth <= size[k] && (depth < bestDepth || (depth == bestDepth && rank[k] < rank[best])))
+            {
+                best = k;
+                bestDepth = depth;
+            }
+        }
+    }
+    if (best < 0)
+    {
+        return 0;
+    }
+    s32 d[4] = {15, 15, 15, 15};
+    d[best] = size[best] - bestDepth;
+    return Paint(st, y, d);
+}
+
+// The ink and blanks around a pixel, as far as the font's edges go.
+u32 InkSig(const Style& st, const Img& g, s32 x, s32 y)
+{
+    u32 sig = 2166136261u;
+    for (s32 dy = -static_cast<s32>(st.mSide[kTop].size()); dy <= static_cast<s32>(st.mSide[kBottom].size()); dy++)
+    {
+        for (s32 dx = -static_cast<s32>(st.mSide[kLeft].size()); dx <= static_cast<s32>(st.mSide[kRight].size()); dx++)
+        {
+            sig = (sig ^ (g.At(x + dx, y + dy) ? 1u : 0u)) * 16777619u;
+        }
+    }
+    return sig;
+}
+
+// Ink with no blank pixel as near as the font's edges go: a stroke's inside, or a big font's counter.
+bool Inside(const Style& st, const Img& g, s32 x, s32 y)
+{
+    bool inside = g.At(x, y) != 0;
+    for (s32 dy = -static_cast<s32>(st.mSide[kTop].size()); dy <= static_cast<s32>(st.mSide[kBottom].size()) && inside; dy++)
+    {
+        for (s32 dx = -static_cast<s32>(st.mSide[kLeft].size()); dx <= static_cast<s32>(st.mSide[kRight].size()) && inside; dx++)
+        {
+            inside = g.At(x + dx, y + dy) != 0;
+        }
+    }
+    return inside;
+}
+
+// The fill of row y nearest column x, the font's where the row has none.
+u8 RowFill(const Style& st, const Img& g, s32 x, s32 y)
+{
+    for (s32 d = 1; d < g.w; d++)
+    {
+        for (const s32 sx : {x - d, x + d})
+        {
+            if (IsFill(st, g.At(sx, y), y))
+            {
+                return g.At(sx, y);
+            }
+        }
+    }
+    return Fill(st, y);
+}
+
+// A letter being assembled: each pixel keeps its reach and the ink around it in the letter it came from (reach -1: to
+// be painted), and whether it was off the fill there inside the strokes (a counter).
 struct Build
 {
     Img mImg;
     std::vector<s8> mFrom;
+    std::vector<u32> mSig;
+    std::vector<bool> mCounter;
 
-    Build(s32 w, s32 h) : mImg(NewImg(w, h)), mFrom(static_cast<size_t>(w) * h * 4, -1)
+    Build(s32 w, s32 h) :
+        mImg(NewImg(w, h)), mFrom(static_cast<size_t>(w) * h * 4, -1), mSig(static_cast<size_t>(w) * h, 0),
+        mCounter(static_cast<size_t>(w) * h, false)
     {
     }
 
@@ -799,6 +885,8 @@ struct Build
         {
             mFrom[(y * mImg.w + x) * 4 + k] = static_cast<s8>(Reach(g, sx, sy, kDirs[k][0], kDirs[k][1]));
         }
+        mSig[y * mImg.w + x] = InkSig(st, g, sx, sy);
+        mCounter[y * mImg.w + x] = !IsFill(st, c, sy) && Inside(st, g, sx, sy);
     }
 
     // Row sy's pixels x0..x1 of g at row y, moved dx.
@@ -855,30 +943,60 @@ struct Build
         }
     }
 
-    // The letter: pixels whose reach changed on a side where the font draws edges, repainted.
+    // The letter: pixels whose reach changed on a side where the font draws edges, or off the edges whose ink around
+    // changed, repainted. Within a side's reach of the outside, in that side's colours; near the outside only
+    // diagonally (a corner), drawn round the fill; past the edges, a closed counter keeps its colours and the rest
+    // takes the fill.
     Img Finish(const Style& st) const
     {
+        Img fill = NewImg(mImg.w, mImg.h);
+        std::vector<s8> how(mCounter.size(), 0); // 1 by reach, 2 kept, 3 fill, 4 round the fill
+        std::vector<s32> reach(mCounter.size() * 4, 0);
+        for (s32 y = 0; y < mImg.h; y++)
+        {
+            for (s32 x = 0; x < mImg.w; x++)
+            {
+                const s32 i = y * mImg.w + x;
+                const u8 c = mImg.At(x, y);
+                if (!c)
+                {
+                    continue;
+                }
+                bool paint = false, near = false;
+                for (s32 k = 0; k < 4; k++)
+                {
+                    const s32 d = Reach(mImg, x, y, kDirs[k][0], kDirs[k][1]), from = mFrom[i * 4 + k];
+                    const s32 size = static_cast<s32>(st.mSide[k].size());
+                    reach[i * 4 + k] = d;
+                    paint |= from < 0 || (d != from && (d < size || from < size));
+                    near |= d < size;
+                }
+                paint |= !near && InkSig(st, mImg, x, y) != mSig[i];
+                how[i] = !paint ? 0 : near ? 1 : !Inside(st, mImg, x, y) ? 4 : mCounter[i] ? 2 : 3;
+                if (how[i] == 3 || (how[i] != 1 && IsFill(st, c, y)))
+                {
+                    fill.Set(x, y, IsFill(st, c, y) ? c : RowFill(st, mImg, x, y));
+                }
+            }
+        }
         Img out = mImg;
         for (s32 y = 0; y < mImg.h; y++)
         {
             for (s32 x = 0; x < mImg.w; x++)
             {
-                if (!mImg.At(x, y))
+                const s32 i = y * mImg.w + x;
+                if (how[i] == 1)
                 {
-                    continue;
+                    out.Set(x, y, Paint(st, y, &reach[i * 4]));
                 }
-                s32 d[4];
-                bool paint = false;
-                for (s32 k = 0; k < 4; k++)
+                else if (how[i] == 3)
                 {
-                    d[k] = Reach(mImg, x, y, kDirs[k][0], kDirs[k][1]);
-                    const s32 from = mFrom[(y * mImg.w + x) * 4 + k];
-                    const s32 size = static_cast<s32>(st.mSide[k].size());
-                    paint |= from < 0 || (d[k] != from && (d[k] < size || from < size));
+                    out.Set(x, y, fill.At(x, y));
                 }
-                if (paint)
+                else if (how[i] == 4)
                 {
-                    out.Set(x, y, Paint(st, y, d));
+                    const u8 d = DressAt(st, fill, x, y);
+                    out.Set(x, y, d ? d : mImg.At(x, y));
                 }
             }
         }
@@ -1039,6 +1157,62 @@ bool InitStyle(GetGlyphFn getGlyph, void* pContext, Style* pStyle)
         st.mSide[kTop] = edges.mSide[kTop];
         st.mSide[kBottom] = edges.mSide[kBottom];
     }
+    // A colour between two fill colours down a capital's column, never next to a blank pixel and never in the edges of
+    // L's stem or E's arm, is a dithering of the gradient.
+    std::vector<bool> edge(256, false), dither(256, false);
+    for (const std::vector<u8>& side : st.mSide)
+    {
+        for (const u8 c : side)
+        {
+            edge[c] = true;
+        }
+    }
+    for (s32 y = 0; y < st.mL.h; y++)
+    {
+        const std::vector<Run> runs = RunsOf(st.mL, y);
+        for (s32 i = 0; !runs.empty() && i < static_cast<s32>(edges.mSide[kLeft].size()); i++)
+        {
+            edge[st.mL.At(runs[0].l + i, y)] = true;
+        }
+        for (s32 i = 0; !runs.empty() && i < static_cast<s32>(edges.mSide[kRight].size()); i++)
+        {
+            edge[st.mL.At(runs.back().r - i, y)] = true;
+        }
+    }
+    for (s32 pass = 0; pass < 2; pass++)
+    {
+        for (u16 letter = 'A'; letter <= 'Z'; letter++)
+        {
+            Img g;
+            if (!Native(st, letter, &g))
+            {
+                continue;
+            }
+            for (s32 y = 0; y < g.h; y++)
+            {
+                for (s32 x = 0; x < g.w; x++)
+                {
+                    const u8 c = g.At(x, y);
+                    if (!c)
+                    {
+                        continue;
+                    }
+                    if (pass == 0)
+                    {
+                        edge[c] = edge[c] || !g.At(x - 1, y) || !g.At(x + 1, y) || !g.At(x, y - 1) || !g.At(x, y + 1);
+                    }
+                    else
+                    {
+                        dither[c] = dither[c] || (!edge[c] && IsFill(st, g.At(x, y - 1), y - 1) && IsFill(st, g.At(x, y + 1), y + 1));
+                    }
+                }
+            }
+        }
+    }
+    for (s32 c = 1; c < 256; c++)
+    {
+        st.mFillSet[c] = st.mFillSet[c] || dither[c];
+    }
     // The gradient's rows: the stem's, under its top edge.
     st.mStemTop = st.mStemTop + static_cast<s32>(st.mSide[kTop].size()) < st.mStemBottom ? st.mStemTop + static_cast<s32>(st.mSide[kTop].size()) : st.mStemTop;
     return true;
@@ -1197,25 +1371,26 @@ Img Mirror(const Style& st, const Img& g)
             }
             continue;
         }
-        for (s32 x = cores.front().l; x <= cores.back().r; x++)
+        for (s32 x = inkL; x <= inkR; x++)
         {
             put(W - 1 - x, g.At(x, y));
         }
-        // Outer edges: the old right edge's place is the new left edge and the other way round, in the font's side
-        // colours by depth from the outside; deeper pixels (a notch's inside) keep theirs.
-        const s32 leftLen = cores.front().l - inkL, rightLen = inkR - cores.back().r;
+        // Edges where the row meets the outside (the outer edges, an open counter's): the colours of their new side
+        // by depth from the outside. Fill and a closed counter keep theirs.
         const s32 sizeL = static_cast<s32>(st.mSide[kLeft].size()), sizeR = static_cast<s32>(st.mSide[kRight].size());
-        for (s32 i = 0; i < rightLen; i++)
+        const s32 x0 = off + shear;
+        for (s32 x = x0 + W - 1 - inkR; x <= x0 + W - 1 - inkL; x++)
         {
-            const u8 c = g.At(inkR - i, y);
-            const s32 d[4] = {i, 15, 15, 15};
-            put(W - 1 - inkR + i, c && i < sizeL ? Paint(st, y, d) : c);
-        }
-        for (s32 i = 0; i < leftLen; i++)
-        {
-            const u8 c = g.At(inkL + i, y);
-            const s32 d[4] = {15, i, 15, 15};
-            put(W - 1 - inkL - i, c && i < sizeR ? Paint(st, y, d) : c);
+            const u8 c = out.At(x, y);
+            if (!c || IsFill(st, c, y))
+            {
+                continue;
+            }
+            const s32 d[4] = {Reach(out, x, y, -1, 0), Reach(out, x, y, 1, 0), 15, 15};
+            if (d[kLeft] < sizeL || d[kRight] < sizeR)
+            {
+                out.Set(x, y, Paint(st, y, d));
+            }
         }
     }
     return out;
@@ -1417,10 +1592,12 @@ s32 TopBlockEnd(const Style& st, const Img& g)
 s32 StemCoreEnd(const Style& st, const Img& g, s32 fromRow)
 {
     const Ink ink = InkOfImg(g);
+    const std::vector<Run> lc = Cores(st, st.mL, st.mStemTop + (st.mStemBottom - st.mStemTop) / 2);
+    const s32 coreW = lc.empty() ? 1 : lc[0].r - lc[0].l + 1;
     for (s32 y = fromRow; y < ink.mBottom; y++)
     {
         const std::vector<Run> cores = Cores(st, g, y);
-        if (!cores.empty())
+        if (!cores.empty() && cores[0].r - cores[0].l <= coreW)
         {
             return cores[0].r;
         }
@@ -1446,52 +1623,6 @@ void StemAlone(Build& b, const Style& st, const Img& g, s32 cut, s32 ref, s32 fr
             b.Row(st, st.mL, sy, qL + oL + 1, runs[0].r, cut + o - (qL + oL) + dx, y);
         }
     }
-}
-
-// The rows below the stems alone: L's foot after column rc (a stroke's fill end) of g, ext past it, and a descender
-// under the end.
-Img Tail(const Style& st, const Img& g, const Img& h, const Stems& hs, s32 ext)
-{
-    const Ink lInk = InkOfImg(st.mL), gInk = InkOfImg(g);
-    const s32 footTop = st.mStemBottom + 1;
-    // The foot's row whose fill reaches furthest.
-    s32 fc = footTop, reach = -1;
-    for (s32 y = footTop; y <= lInk.mBottom; y++)
-    {
-        const std::vector<Run> c = Cores(st, st.mL, y);
-        if (!c.empty() && c.back().r > reach)
-        {
-            reach = c.back().r;
-            fc = y;
-        }
-    }
-    const std::vector<Run> gc = Cores(st, g, fc), lc = Cores(st, st.mL, fc);
-    if (gc.empty() || lc.empty())
-    {
-        return g;
-    }
-    const s32 rc = gc.back().r, x = lc.back().r - ext;
-    Build b(g.w + ext + 8, g.h);
-    s32 right = gInk.mRight;
-    for (s32 y = 0; y < g.h; y++)
-    {
-        const s32 o = Slant(st, y, fc);
-        if (y < footTop)
-        {
-            b.Row(st, g, y, 0, g.w - 1, 0, y);
-            continue;
-        }
-        b.Row(st, g, y, 0, rc + o, 0, y);
-        const std::vector<Run> runs = RunsOf(st.mL, y);
-        if (!runs.empty())
-        {
-            b.Row(st, st.mL, y, x + o, runs.back().r, rc - x + 1, y);
-            right = runs.back().r + rc - x + 1 > right ? runs.back().r + rc - x + 1 : right;
-        }
-    }
-    const s32 stemRight = hs.mLeft.r + static_cast<s32>(st.mSide[kRight].size());
-    StemDown(b, st, h, hs, right - stemRight, st.mBase - static_cast<s32>(st.mSide[kBottom].size()), DescenderBottom(st, g.h));
-    return b.Finish(st);
 }
 
 // g's stems standing on L's foot stretched under them (ext past the last), the stems through its top edge; with a
@@ -1539,67 +1670,12 @@ Img OnFoot(const Style& st, const Img& g, const Img& h, const Stems& hs, s32 ext
 // as each side's colours go) painted by their depth.
 Img Dress(const Style& st, const Img& fill)
 {
-    const s32 sL = static_cast<s32>(st.mSide[kLeft].size()), sR = static_cast<s32>(st.mSide[kRight].size());
-    const s32 sT = static_cast<s32>(st.mSide[kTop].size()), sB = static_cast<s32>(st.mSide[kBottom].size());
-    Img mask = NewImg(fill.w, fill.h);
-    for (s32 y = 0; y < fill.h; y++)
-    {
-        for (s32 x = 0; x < fill.w; x++)
-        {
-            for (s32 dy = -sB; dy <= sT && !mask.At(x, y); dy++)
-            {
-                for (s32 dx = -sR; dx <= sL && !mask.At(x, y); dx++)
-                {
-                    if (fill.At(x + dx, y + dy))
-                    {
-                        mask.Set(x, y, 1);
-                    }
-                }
-            }
-        }
-    }
-    // Each pixel round the fill takes the side of its nearest fill pixel (across a counter, each half its stroke's).
-    const s32 size[4] = {sL, sR, sT, sB};
     Img out = NewImg(fill.w, fill.h);
     for (s32 y = 0; y < fill.h; y++)
     {
         for (s32 x = 0; x < fill.w; x++)
         {
-            if (fill.At(x, y))
-            {
-                out.Set(x, y, fill.At(x, y));
-                continue;
-            }
-            if (!mask.At(x, y))
-            {
-                continue;
-            }
-            s32 best = -1, bestDepth = 1 << 30;
-            for (s32 dy = -sB; dy <= sT; dy++)
-            {
-                for (s32 dx = -sR; dx <= sL; dx++)
-                {
-                    if (!fill.At(x + dx, y + dy))
-                    {
-                        continue;
-                    }
-                    const s32 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
-                    const s32 k = ax >= ay ? (dx > 0 ? kLeft : kRight) : (dy > 0 ? kTop : kBottom);
-                    const s32 depth = ax >= ay ? ax : ay;
-                    const s32 rank[4] = {3, 1, 2, 0};
-                    if (depth <= size[k] && (depth < bestDepth || (depth == bestDepth && rank[k] < rank[best])))
-                    {
-                        best = k;
-                        bestDepth = depth;
-                    }
-                }
-            }
-            if (best >= 0)
-            {
-                s32 d[4] = {15, 15, 15, 15};
-                d[best] = size[best] - bestDepth;
-                out.Set(x, y, Paint(st, y, d));
-            }
+            out.Set(x, y, fill.At(x, y) ? fill.At(x, y) : DressAt(st, fill, x, y));
         }
     }
     return out;
@@ -1863,6 +1939,7 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
     const s32 H = h.h;
     const s32 w = h.w * 3 + 16;
     const s32 sT = static_cast<s32>(st.mSide[kTop].size()), sR = static_cast<s32>(st.mSide[kRight].size());
+    const s32 sB = static_cast<s32>(st.mSide[kBottom].size());
     const s32 core = hs.mLeft.r - hs.mLeft.l + 1;
     const s32 fTop = TopBlockEnd(st, f);
     const s32 qF = StemCoreEnd(st, f, fTop + 1);
@@ -1990,7 +2067,9 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             const std::vector<Run> fg = ArmGroups(st, f);
             const std::vector<Run> fc = Cores(st, f, fg.empty() ? st.mCapTop : (fg[0].l + fg[0].r) / 2);
             const s32 fs = fc.empty() ? qF + 2 : (qF + fc.back().r) / 2;
-            for (s32 y = 0; y <= fTop; y++)
+            // The arm's rows down through its bottom edge, then H's counter.
+            const s32 armEnd = fg.empty() || fg[0].r + sB > fTop ? fTop : fg[0].r + sB;
+            for (s32 y = 0; y <= armEnd; y++)
             {
                 const s32 o = Slant(st, y, hs.mRow);
                 p.Row(st, f, y, 0, fs + o, 0, y);
@@ -2000,7 +2079,7 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
                 }
                 p.Row(st, h, y, hs.mRight.l + o, h.w - 1, 0, y);
             }
-            Paste(p, st, hc, fTop + 1, H - 1, 0);
+            Paste(p, st, hc, armEnd + 1, H - 1, 0);
             if (letter == 0x041F)
             {
                 return done(p);
@@ -2021,10 +2100,17 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
                     return false;
                 }
                 const Run js = jc.back();
+                const std::vector<Run> pc = Cores(st, pe, jm);
+                if (pc.empty())
+                {
+                    return false;
+                }
                 const s32 sL = static_cast<s32>(st.mSide[kLeft].size());
                 const s32 s = js.l - jInk.mLeft > hs.mLeft.l - hInk.mLeft ? js.l - jInk.mLeft - (hs.mLeft.l - hInk.mLeft) : 0;
-                Build b(w, H);
-                Paste(b, st, pe, 0, H - 1, s);
+                // Room on the left for the hook.
+                const s32 pad = j.w;
+                Build b(w + pad, H);
+                Paste(b, st, pe, 0, H - 1, s + pad);
                 for (s32 y = jm; y <= jInk.mBottom; y++)
                 {
                     const std::vector<Run> jr = RunsOf(j, y);
@@ -2032,9 +2118,9 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
                     {
                         continue;
                     }
-                    const s32 o = Slant(st, y, hs.mRow), oj = Slant(st, y, jm);
-                    b.Clear(0, hs.mLeft.r + o + s, y);
-                    b.Row(st, j, y, 0, js.r + oj, hs.mLeft.r + o + s - (js.r + oj), y);
+                    const s32 o = Slant(st, y, jm);
+                    b.Clear(0, pc[0].r + o + s + pad, y);
+                    b.Row(st, j, y, 0, js.r + o, pc[0].r + s + pad - js.r, y);
                 }
                 return done(b);
             }
@@ -2111,13 +2197,10 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             }
             return done(b);
         }
+        case 0x0423: // У: Y with one arm on to the base
+            return YShapedU(st, pOut);
         case 0x0427: // Ч: U's stems and bottom raised, H's right stem under it
-        case 0x0423: // У: Y with one arm on to the base, or J under U
         {
-            if (letter == 0x0423 && YShapedU(st, pOut))
-            {
-                return true;
-            }
             const s32 jb = st.mCapTop + (st.mBase - st.mCapTop) * 3 / 5;
             const Img uf = FitRows(st, u, st.mCapTop, st.mBase, st.mCapTop, jb);
             Build b(w, H);
@@ -2128,31 +2211,10 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             {
                 jcore--;
             }
-            if (letter == 0x0427)
-            {
-                for (s32 y = jcore + 1; y < H; y++)
-                {
-                    const s32 o = Slant(st, y, hs.mRow);
-                    b.Row(st, hc, y, (hs.mLeft.r + hs.mRight.l) / 2 + 1 + o, h.w - 1, pad + us.mRight.l - hs.mRight.l, y);
-                }
-                return done(b);
-            }
-            Img j;
-            if (!Native(st, 'J', &j))
-            {
-                return false;
-            }
-            const Ink jInk = InkOfImg(j);
-            const s32 jm = (jInk.mTop + jInk.mBottom) / 2;
-            const std::vector<Run> jc = Cores(st, j, jm);
-            if (jc.empty())
-            {
-                return false;
-            }
             for (s32 y = jcore + 1; y < H; y++)
             {
-                b.Clear(pad + us.mRight.l - core, w - 1, y);
-                b.Row(st, j, y, 0, j.w - 1, pad + us.mRight.l - jc.back().l + Slant(st, jm, y), y);
+                const s32 o = Slant(st, y, hs.mRow);
+                b.Row(st, hc, y, (hs.mLeft.r + hs.mRight.l) / 2 + 1 + o, h.w - 1, pad + us.mRight.l - hs.mRight.l, y);
             }
             return done(b);
         }
@@ -2224,12 +2286,21 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             Build b(w, H);
             const s32 edgeTop = w0 - sT;
             StemAlone(b, st, bb, qB, st.mCapTop + sT + 1, 0, edgeTop - 1, 0);
+            // The top bowl's top edge, widened to lead into the bottom bowl's right side one column a row.
+            const std::vector<Run> waist = RunsOf(bb, w0), last = RunsOf(bb, st.mCapTop + sT - 1);
+            const s32 widen = waist.empty() || last.empty() ? 0 : waist.back().r - 1 - last.back().r;
             for (s32 y = edgeTop; y < w0; y++)
             {
                 const s32 o = Slant(st, y, st.mCapTop + sT + 1);
                 const s32 sy = st.mCapTop + (y - edgeTop);
+                const s32 so = Slant(st, sy, st.mCapTop + sT + 1);
+                const std::vector<Run> top = RunsOf(bb, sy);
                 b.Row(st, bb, y, 0, qB + o, 0, y);
-                b.Row(st, bb, sy, qB + 1 + Slant(st, sy, st.mCapTop + sT + 1), bb.w - 1, o - Slant(st, sy, st.mCapTop + sT + 1), y);
+                if (!top.empty() && top.back().r > qB + 1 + so)
+                {
+                    const Run run = {qB + 1 + so, top.back().r};
+                    b.Stretch(st, bb, sy, run, run.l + o - so, run.r + o - so + widen, 1, sR + 2, y);
+                }
             }
             Paste(b, st, bb, w0, H - 1, 0);
             if (letter == 0x0411)
@@ -2328,7 +2399,7 @@ bool Upper(const Style& st, u16 letter, Img* pOut)
             }
             const s32 eTop = TopBlockEnd(st, e);
             const s32 qE = StemCoreEnd(st, e, eTop + 1);
-            const Ink eInk = InkOfImg(e), cInk = InkOfImg(c);
+            const Ink cInk = InkOfImg(c);
             const s32 cm = (st.mCapTop + st.mBase) / 2;
             const std::vector<Run> cc = Cores(st, c, cm);
             if (cc.empty())

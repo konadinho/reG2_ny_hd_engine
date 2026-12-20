@@ -19,6 +19,10 @@ class ScriptGosubStack
     EXPORT void FreeFrame(ScriptStackFrame* pFrame);
 
     EXPORT void PopToDepth(u8 count);
+#if defined(GTA2_PORT)
+    // PopToDepth that gives the frames back to gScriptStackFramePool.
+    void FreeToDepth(u8 count);
+#endif
 
     ScriptStackFrame* mCurrent; // 0x0
     u8 mCount; // 0x4

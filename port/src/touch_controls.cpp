@@ -20,6 +20,7 @@
 bool port_GameRunning();
 unsigned port_FrameCount();
 int port_TwinStick();
+bool port_InVehicle();
 bool port_FrontendTyping();
 bool port_ChatTyping();
 int port_NetRoundPad();
@@ -367,8 +368,8 @@ Mode CurrentMode()
     {
         return kMenu;
     }
-    const Player* pPlayer = gGame_0x40->mLocalPlayer;
-    if (pPlayer && pPlayer->mPlayerPed && pPlayer->mPlayerPed->mCar)
+    // The remote-controlled car too (TAXI TRAITOR TEST!), as for the pad.
+    if (port_InVehicle())
     {
         return kCar;
     }
@@ -380,7 +381,7 @@ Mode CurrentMode()
 u32 WalkToward(f32 dx, f32 dy)
 {
     const Player* pPlayer = port_GameRunning() ? gGame_0x40->mLocalPlayer : NULL;
-    const Ped* pPed = pPlayer ? pPlayer->mPlayerPed : NULL;
+    const Ped* pPed = pPlayer ? pPlayer->GetCameraModePed() : NULL;
     const Char* pChar = pPed ? pPed->mGameObject : NULL;
     if (!pChar || dx * dx + dy * dy < kWalkDeadZone * kWalkDeadZone)
     {

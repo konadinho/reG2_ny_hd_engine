@@ -1194,4 +1194,9 @@ void OverrideSirenLight(Car* pCar, s32 objectType, s32& argb, s32& xOffset, s32&
     }
 }
 #endif
+
+void Reset()
+{
+    memset(sLampCentres, 0, sizeof(sLampCentres));
+}
 } // namespace PortLights

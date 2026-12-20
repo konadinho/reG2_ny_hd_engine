@@ -10,6 +10,7 @@
 #include "Player.hpp"
 #include "ScriptManager.hpp"
 #include "char.hpp"
+#include "day_night.hpp"
 #include "explored.hpp"
 #include "script_versions.hpp"
 #include "map_0x370.hpp"
@@ -86,7 +87,7 @@ bool ReadScript(const char_type* pScriptName, Script* pScript)
 }
 
 // The port's own part after the game's, which ScriptManager::LoadSave does not read: a tag, a version (1: PortExplored's
-// cells; a later one adds after them) and the size of what follows.
+// cells, 2: then the cycle's hour; a later one adds after them) and the size of what follows.
 struct ExtraHeader
 {
     char mTag[4];
@@ -94,7 +95,7 @@ struct ExtraHeader
     u32 mSize;
 };
 const char kExtraTag[4] = {'r', 'e', 'G', '2'};
-const u32 kExtraVersion = 1;
+const u32 kExtraVersion = 2;
 const u32 kMaxExtraBytes = 64 * 1024;
 
 // The save and the map changes as ScriptManager::LoadSave reads them, the file then after them: false if cut short.
@@ -441,9 +442,11 @@ bool Write(const char_type* pFileName, const Part* pParts, s32 count)
     ExtraHeader extra;
     memcpy(extra.mTag, kExtraTag, sizeof(kExtraTag));
     extra.mVersion = kExtraVersion;
-    extra.mSize = PortExplored::kBytes;
+    const u16 minute = PortDayNight::Minute();
+    extra.mSize = PortExplored::kBytes + sizeof(minute);
     ok = ok && fwrite(&extra, sizeof(extra), 1, pFile) == 1 &&
-        fwrite(PortExplored::Bits(), PortExplored::kBytes, 1, pFile) == 1;
+        fwrite(PortExplored::Bits(), PortExplored::kBytes, 1, pFile) == 1 &&
+        fwrite(&minute, sizeof(minute), 1, pFile) == 1;
     ok = pFile && fclose(pFile) == 0 && ok;
     sWritten = ok && Commit(temp, pFileName);
     if (!sWritten)
@@ -532,19 +535,19 @@ bool IsValid(const char_type* pFileName, Header* pHeader)
     return true;
 }
 
-bool ReadExtra(const char_type* pFileName, void* pOut, u32 size)
+u32 ReadExtra(const char_type* pFileName, void* pOut, u32 size)
 {
     FILE* pFile = fopen(pFileName, "rb");
     if (!pFile)
     {
-        return false;
+        return 0;
     }
     SaveData save;
     const s32 extra = SkipGameParts(pFile, &save) ? ExtraSize(pFile) : -1;
     const u32 read = extra < 0 ? 0 : static_cast<u32>(extra) < size ? static_cast<u32>(extra) : size;
     const bool ok = read && fread(pOut, read, 1, pFile) == 1;
     fclose(pFile);
-    return ok;
+    return ok ? read : 0;
 }
 
 bool HasAutosave(u8 slot, u8 mainStage)
@@ -825,9 +828,10 @@ void AfterRestore(Player* pPlayer)
     {
         pCar->mCarSprite->SetPaletteSprites();
     }
-    // A gang's car gets its icon, as when it spawned: the save does not keep it
+    // A gang's car gets its icon, as when it spawned: the save does not keep it.
+    // Unused gangs keep model 1 and arrow colour 0, whose icon is the kill frenzy's.
     const s8 gang = gGangPool_CA8->FindGangByCarModel(pCar->mCarInfoIdx);
-    if (gang > -1 && pCar != sCarThere)
+    if (gang > -1 && gGangPool_CA8->GangByIdx(gang)->mUsed && pCar != sCarThere)
     {
         pCar->AttachGangIcon(gGangPool_CA8->GangByIdx(gang)->mArrowColour);
     }

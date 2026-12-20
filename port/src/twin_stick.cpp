@@ -988,12 +988,11 @@ void FreeSplits()
 }
 } // namespace PortTwinStick
 
+bool port_InVehicle();
+
 bool port_Driving()
 {
-    // The car under remote control too (REMOTE_CONTROL, TAXI TRAITOR TEST!): its driver is then the camera's ped.
-    Player* pPlayer = PortTwinStick::ControlledPlayer();
-    Ped* pPed = pPlayer ? pPlayer->GetCameraModePed() : NULL;
-    return pPed && pPed->get_car();
+    return PortTwinStick::ControlledPlayer() && port_InVehicle();
 }
 
 bool port_EnteringCar()

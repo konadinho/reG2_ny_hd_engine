@@ -3,9 +3,14 @@
 #include "enums.hpp"
 #include "gbh_graphics.hpp"
 #include "glyph_compose.hpp"
+#include "glyph_paint.hpp"
 #include "gtx_0x106C.hpp"
+#include "crt_stubs.hpp"
+#include "memory.hpp"
+#include <deque>
 #include <map>
 #include <memory>
+#include <string.h>
 #include <vector>
 
 namespace PortGlyphs
@@ -16,16 +21,17 @@ const u16 kFirst = 0xE000;
 
 struct Built
 {
-    sprite_index mSprite; // its pixels in Style::mPixels, 256 bytes a row as the style's pages
-    u16 mFont;
+    sprite_index mSprite; // its pixels in one of Style::mPages, 256 bytes a row as the style's pages
     s16 mBasePalette; // the physical palette of the font's base letter
 };
 
+// A style's letters, each built at its first use.
 struct Style
 {
-    std::vector<u8> mPixels;
-    std::vector<Built> mBuilt;
-    std::vector<s32> mIndex; // font * kLetterCount + letter: into mBuilt, -1 where not built
+    std::vector<std::unique_ptr<u8[]>> mPages; // 256 x 256, letters on shelves
+    s32 mX = 256, mY = 0, mShelf = 0;
+    std::deque<Built> mBuilt; // stable: Find hands out pointers into it
+    std::vector<s32> mIndex; // font * kLetterCount + letter: into mBuilt, -1 if it cannot be built, -2 if not tried
 };
 
 std::map<const gtx_0x106C*, std::unique_ptr<Style>> sStyles;
@@ -73,70 +79,23 @@ s32 LetterIndex(u16 glyph_code)
     return glyph_code >= kFirst && c < sIndex.size() ? sIndex[c] : -1;
 }
 
-Style* Build(const gtx_0x106C* pStyle)
+u8* Place(Style& style, s32 w, s32 h)
 {
-    auto& pEntry = sStyles[pStyle];
-    if (pEntry)
+    if (style.mX + w > 256)
     {
-        return pEntry.get();
+        style.mX = 0;
+        style.mY += style.mShelf;
+        style.mShelf = 0;
     }
-    pEntry.reset(new Style());
-    Style& style = *pEntry;
-    const s32 letters = PortGlyphCompose::kLetterCount;
-    const u16 fonts = pStyle->mFontBase ? pStyle->mFontBase->mFontCount : 0;
-    style.mIndex.assign(static_cast<size_t>(fonts) * letters, -1);
-    std::vector<PortGlyphCompose::Canvas> canvases;
-    for (u16 font = 0; font < fonts; font++)
+    if (style.mPages.empty() || style.mY + h > 256)
     {
-        FontContext context = {pStyle, font, FontCount(pStyle, font)};
-        PortGlyphCompose::View base;
-        if (!GetGlyph(&context, 'A', &base))
-        {
-            continue;
-        }
-        const u16 sprite = pStyle->mSpriteBase2->mFont + pStyle->mFontBase->mBase[font] + 'A' - 33;
-        const s16 palette = pStyle->get_phys_pal(pStyle->GetTruePalette(palette_types_enum::sprites_2, sprite));
-        for (s32 i = 0; i < letters; i++)
-        {
-            PortGlyphCompose::Canvas canvas;
-            if (PortGlyphCompose::Compose(GetGlyph, &context, PortGlyphCompose::kLetters[i], &canvas) && canvas.mWidth <= 255 &&
-                canvas.mHeight <= 255)
-            {
-                style.mIndex[font * letters + i] = static_cast<s32>(style.mBuilt.size());
-                style.mBuilt.push_back({{NULL, static_cast<u8>(canvas.mWidth), static_cast<u8>(canvas.mHeight), 0}, font, palette});
-                canvases.push_back(canvas);
-            }
-        }
+        style.mPages.emplace_back(new u8[256 * 256]());
+        style.mX = style.mY = 0;
     }
-    // Shelves of glyphs across 256-byte rows, a font's letters all as high as each other.
-    std::vector<size_t> offsets(canvases.size());
-    s32 x = 0, y = 0, shelf = 0;
-    for (size_t i = 0; i < canvases.size(); i++)
-    {
-        if (x + canvases[i].mWidth > 256)
-        {
-            x = 0;
-            y += shelf;
-            shelf = 0;
-        }
-        offsets[i] = static_cast<size_t>(y) * 256 + x;
-        x += canvases[i].mWidth;
-        shelf = canvases[i].mHeight > shelf ? canvases[i].mHeight : shelf;
-    }
-    style.mPixels.assign(static_cast<size_t>(y + shelf) * 256, 0);
-    for (size_t i = 0; i < canvases.size(); i++)
-    {
-        const PortGlyphCompose::Canvas& c = canvases[i];
-        for (s32 row = 0; row < c.mHeight; row++)
-        {
-            for (s32 col = 0; col < c.mWidth; col++)
-            {
-                style.mPixels[offsets[i] + row * 256 + col] = c.mPixels[row * c.mWidth + col];
-            }
-        }
-        style.mBuilt[i].mSprite.mpData = &style.mPixels[offsets[i]];
-    }
-    return &style;
+    u8* p = style.mPages.back().get() + style.mY * 256 + style.mX;
+    style.mX += w;
+    style.mShelf = h > style.mShelf ? h : style.mShelf;
+    return p;
 }
 
 const Built* FindBuilt(const gtx_0x106C* pStyle, u16 font_type, u16 glyph_code, s32* pIndex)
@@ -146,10 +105,38 @@ const Built* FindBuilt(const gtx_0x106C* pStyle, u16 font_type, u16 glyph_code, 
     {
         return NULL;
     }
-    Style* pBuilt = Build(pStyle);
-    const s32 index = pBuilt->mIndex[font_type * PortGlyphCompose::kLetterCount + letter];
+    std::unique_ptr<Style>& pEntry = sStyles[pStyle];
+    if (!pEntry)
+    {
+        pEntry.reset(new Style());
+        pEntry->mIndex.assign(static_cast<size_t>(pStyle->mFontBase->mFontCount) * PortGlyphCompose::kLetterCount, -2);
+    }
+    Style& style = *pEntry;
+    s32& index = style.mIndex[font_type * PortGlyphCompose::kLetterCount + letter];
+    if (index == -2)
+    {
+        index = -1;
+        FontContext context = {pStyle, font_type, FontCount(pStyle, font_type)};
+        PortGlyphCompose::View base;
+        PortGlyphCompose::Canvas c;
+        const u16 code = PortGlyphCompose::kLetters[letter];
+        if (GetGlyph(&context, 'A', &base) &&
+            (PortGlyphPaint::Paint(GetGlyph, &context, code, &c) || PortGlyphCompose::Compose(GetGlyph, &context, code, &c)) &&
+            c.mWidth <= 255 && c.mHeight <= 255)
+        {
+            u8* pPixels = Place(style, c.mWidth, c.mHeight);
+            for (s32 row = 0; row < c.mHeight; row++)
+            {
+                memcpy(pPixels + row * 256, &c.mPixels[row * c.mWidth], c.mWidth);
+            }
+            const u16 sprite = pStyle->mSpriteBase2->mFont + pStyle->mFontBase->mBase[font_type] + 'A' - 33;
+            const s16 palette = pStyle->get_phys_pal(pStyle->GetTruePalette(palette_types_enum::sprites_2, sprite));
+            style.mBuilt.push_back({{pPixels, static_cast<u8>(c.mWidth), static_cast<u8>(c.mHeight), 0}, palette});
+            index = static_cast<s32>(style.mBuilt.size()) - 1;
+        }
+    }
     *pIndex = index;
-    return index < 0 ? NULL : &pBuilt->mBuilt[index];
+    return index < 0 ? NULL : &style.mBuilt[index];
 }
 } // namespace
 
@@ -209,39 +196,44 @@ void Forget(const gtx_0x106C* pStyle)
     sStyles.erase(pStyle);
 }
 
-void RegisterTextures(TextureCache* pCache)
-{
-    const Style* pStyle = gGtx_0x106C->mFontBase ? Build(gGtx_0x106C) : NULL;
-    if (!pStyle || pStyle->mBuilt.empty())
-    {
-        return;
-    }
-    const s16 remaps = gGtx_0x106C->GetPaletteBaseOfType(palette_types_enum::font_remaps_8);
-    RemapTextureSet& set = pCache->mPortGlyphs;
-    set.Alloc(static_cast<s16>(pStyle->mBuilt.size()), 1 + remaps, sprite_types_enum::font_7, palette_types_enum::font_remaps_8);
-    for (size_t i = 0; i < pStyle->mBuilt.size(); i++)
-    {
-        const sprite_index& sprite = pStyle->mBuilt[i].mSprite;
-        STexture** ppTextures = &set.mpTextures[i * (1 + remaps)];
-        ppTextures[0] = pgbh_RegisterTexture(sprite.mWidth, sprite.mHeight, sprite.mpData, pStyle->mBuilt[i].mBasePalette, 0);
-        for (s16 r = 0; r < remaps; r++)
-        {
-            const u16 palette = gGtx_0x106C->get_phys_pal(gGtx_0x106C->GetTruePalette(palette_types_enum::font_remaps_8, r));
-            ppTextures[1 + r] = pgbh_RegisterTexture(sprite.mWidth, sprite.mHeight, sprite.mpData, palette, 1);
-        }
-    }
-}
-
-STexture* GetTexture(const TextureCache* pCache, u16 font_type, u16 glyph_code, s32 palette_type, s16 remap)
+STexture* GetTexture(TextureCache* pCache, u16 font_type, u16 glyph_code, s32 palette_type, s16 remap)
 {
     s32 index;
-    const RemapTextureSet& set = pCache->mPortGlyphs;
-    if (!set.mpTextures || !FindBuilt(gGtx_0x106C, font_type, glyph_code, &index) ||
-        static_cast<u32>(index) * set.mRemapsPerSprite >= set.mTextureCount)
+    const Built* pBuilt = FindBuilt(gGtx_0x106C, font_type, glyph_code, &index);
+    if (!pBuilt)
     {
         return NULL;
     }
-    const s32 slot = palette_type == palette_types_enum::font_remaps_8 && remap >= 0 && remap + 1 < set.mRemapsPerSprite ? remap + 1 : 0;
-    return set.mpTextures[index * set.mRemapsPerSprite + slot];
+    // The cache's set holds the textures of the style's letters 0 to n - 1 in the base and font remap palettes; it
+    // grows to the letter's.
+    RemapTextureSet& set = pCache->mPortGlyphs;
+    const s32 perLetter = 1 + gGtx_0x106C->GetPaletteBaseOfType(palette_types_enum::font_remaps_8);
+    const s32 have = set.mpTextures ? set.mTextureCount / perLetter : 0;
+    if (index >= have)
+    {
+        const Style& style = *sStyles[gGtx_0x106C];
+        STexture** ppTextures = static_cast<STexture**>(Memory::Checked_malloc(sizeof(STexture*) * (index + 1) * perLetter));
+        for (s32 i = 0; i < have * perLetter; i++)
+        {
+            ppTextures[i] = set.mpTextures[i];
+        }
+        for (s32 i = have; i <= index; i++)
+        {
+            const sprite_index& sprite = style.mBuilt[i].mSprite;
+            ppTextures[i * perLetter] = pgbh_RegisterTexture(sprite.mWidth, sprite.mHeight, sprite.mpData, style.mBuilt[i].mBasePalette, 0);
+            for (s32 r = 1; r < perLetter; r++)
+            {
+                const u16 palette = gGtx_0x106C->get_phys_pal(gGtx_0x106C->GetTruePalette(palette_types_enum::font_remaps_8, r - 1));
+                ppTextures[i * perLetter + r] = pgbh_RegisterTexture(sprite.mWidth, sprite.mHeight, sprite.mpData, palette, 1);
+            }
+        }
+        crt::free(set.mpTextures);
+        set.mpTextures = ppTextures;
+        set.mTextureCount = static_cast<u16>((index + 1) * perLetter);
+        set.mRemapsPerSprite = static_cast<u16>(perLetter);
+        set.mbDoFree = true;
+    }
+    const s32 slot = palette_type == palette_types_enum::font_remaps_8 && remap >= 0 && remap + 1 < perLetter ? remap + 1 : 0;
+    return set.mpTextures[index * perLetter + slot];
 }
 } // namespace PortGlyphs

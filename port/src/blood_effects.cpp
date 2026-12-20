@@ -1186,5 +1186,18 @@ void Draw(Sprite* pCarSprite)
         pgbh_DrawQuad(flags, pTextures[k], verts, 255);
     }
 }
+
+void Reset()
+{
+    memset(sCars, 0, sizeof(sCars));
+    memset(sPools, 0, sizeof(sPools));
+    memset(sMarks, 0, sizeof(sMarks));
+    memset(sTyres, 0, sizeof(sTyres));
+    memset(sStains, 0, sizeof(sStains));
+    memset(sPrints, 0, sizeof(sPrints));
+    memset(sWalkers, 0, sizeof(sWalkers));
+    sNextPool = sNextMark = sNextStain = sNextPrint = 0;
+    sLayersUsed = 0;
+}
 } // namespace PortBloodEffects
 

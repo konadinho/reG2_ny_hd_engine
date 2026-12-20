@@ -15,6 +15,7 @@
 bool port_GameRunning();
 bool port_FrontendActive();
 int port_TwinStick();
+bool port_InVehicle();
 bool port_ControlHeld(int control);
 bool port_MouseLeftDown();
 void port_MouseWindowPos(float* pX, float* pY);
@@ -34,8 +35,7 @@ EMSCRIPTEN_KEEPALIVE int port_WebState()
         state |= 2;
         state |= PortPauseMenu::IsOpen() ? 4 : 0;
         state |= PortPauseMenu::IsOpen() && PortMenu::OnMap() ? 32 : 0;
-        const Player* pPlayer = gGame_0x40->mLocalPlayer;
-        state |= pPlayer && pPlayer->mPlayerPed && pPlayer->mPlayerPed->mCar ? 8 : 0;
+        state |= port_InVehicle() ? 8 : 0;
         state |= port_TwinStick() == 1 ? 16 : 0;
     }
     return state;

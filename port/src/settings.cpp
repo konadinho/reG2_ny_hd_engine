@@ -10,6 +10,7 @@
 #include "Hud.hpp"
 #include "TextTable.hpp"
 #include "cSampleManager.hpp"
+#include "day_night.hpp"
 #include "debug.hpp"
 #include "map_0x370.hpp"
 #include "languages.hpp"
@@ -2672,6 +2673,7 @@ void Change(Id id, s32 delta)
             break;
         case kStartTime:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(StartTime() + delta, 0, 23));
+            PortDayNight::ForgetSavedHour();
             break;
         default:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);

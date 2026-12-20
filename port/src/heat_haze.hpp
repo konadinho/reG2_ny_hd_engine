@@ -12,4 +12,6 @@ namespace PortHeatHaze
 void Draw();
 // Around the game's draw of a sprite, then with NULL: flames go into the heat mask.
 void HeatSprite(const Sprite* pSprite);
+// With the game (PortEffects::EndGame): the heat of its sprites.
+void Reset();
 } // namespace PortHeatHaze

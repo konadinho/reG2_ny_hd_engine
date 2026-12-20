@@ -7,6 +7,13 @@
 
 namespace PortDayNight
 {
+// A level starts: at the hour its save was written, START TIME without one or from a save written before it.
+void Start(const char_type* pSaveName);
+// START TIME changed: the level goes on from it.
+void ForgetSavedHour();
+// The time of day in minutes from midnight, as saved.
+u16 Minute();
+
 // In place of gbh_SetAmbient for the level's ambient, before anything of the frame is drawn.
 void SetAmbient(f32 ambient);
 

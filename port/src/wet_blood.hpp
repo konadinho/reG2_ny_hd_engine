@@ -9,6 +9,8 @@ class Sprite;
 
 namespace PortWetBlood
 {
+// With the game (PortEffects::EndGame): the pools laid in it.
+void Reset();
 // A dead ped's pool under it (Ped::Kill, with ParticleManager::SpawnBlood).
 void Pool(Fix16 x, Fix16 y);
 // In Sprite::Draw, before a sprite's quad: if it is a frame of a pool, its wetness is set for the draw; a skid mark of

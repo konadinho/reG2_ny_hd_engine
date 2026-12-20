@@ -26,7 +26,7 @@ f32 Clamp01(f32 v)
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
-// The player at the pad, NULL in a replay or while nothing should shake.
+// The ped the pad controls (the remote-controlled car's driver too), NULL in a replay or while nothing should shake.
 const Ped* LocalPed()
 {
     Player* pPlayer = gGame_0x40 && !gFrontend ? gGame_0x40->mLocalPlayer : NULL;
@@ -35,7 +35,7 @@ const Ped* LocalPed()
     {
         return NULL;
     }
-    return pPlayer->mPlayerPed;
+    return pPlayer->GetCameraModePed();
 }
 
 void Play(f32 low, f32 high, s32 ms)

@@ -646,6 +646,13 @@ void DrawCasings(s32 layer, bool air)
 #endif
 }
 
+void Reset()
+{
+    Clear();
+    memset(sSeen, 0, sizeof(sSeen));
+    sNextSeen = 0;
+}
+
 void DrawGround(s32 layer)
 {
     if (!On(layer))

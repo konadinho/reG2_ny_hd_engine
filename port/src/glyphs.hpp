@@ -1,4 +1,5 @@
-// The letters of the port's languages the styles' fonts lack (PortGlyphCompose), built for each style at its first use.
+// The letters of the port's languages the styles' fonts lack (PortGlyphPaint, PortGlyphCompose), each built at its
+// first use.
 // In text they have glyph codes of their own: 0xE000 plus the letter's code point, in Unicode's private use area.
 #pragma once
 
@@ -22,8 +23,6 @@ sprite_index* Find(const gtx_0x106C* pStyle, u16 font_type, u16 glyph_code);
 // The style is freed.
 void Forget(const gtx_0x106C* pStyle);
 
-// The textures of every built letter in every font of gGtx_0x106C, in its base and font remap palettes.
-void RegisterTextures(TextureCache* pCache);
 // The texture for DrawString's palette, NULL if the letter has none.
-STexture* GetTexture(const TextureCache* pCache, u16 font_type, u16 glyph_code, s32 palette_type, s16 remap);
+STexture* GetTexture(TextureCache* pCache, u16 font_type, u16 glyph_code, s32 palette_type, s16 remap);
 } // namespace PortGlyphs

@@ -1,9 +1,11 @@
-// Contact sheet of the letters PortGlyphCompose builds, for each font of a style, as a PPM:
-//   c++ -std=c++17 -I Source port/tools/glyph_sheet.cpp port/src/glyph_compose.cpp -o glyph_sheet
+// Contact sheet of the letters PortGlyphPaint and PortGlyphCompose build, for each font of a style, as a PPM:
+//   clang++ -std=c++20 -Wno-c23-extensions -I Source port/tools/glyph_sheet.cpp port/src/glyph_compose.cpp \
+//     port/src/glyph_paint.cpp -o glyph_sheet
 //   ./glyph_sheet data/fstyle.sty sheet.ppm [scale] [pairs]
 // Row by row: the font's base letters and accented donors, the built letters, two sample lines. With "pairs", for each
 // font and built letter: its base letter, the letter, and an accented letter the font has with a like mark.
 #include "../src/glyph_compose.hpp"
+#include "../src/glyph_paint.hpp"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -126,6 +128,12 @@ s32 Blit(Image* pImage, const Style& s, s32 phys, s32 x, s32 y, s32 w, s32 h, co
     }
     return w * scale;
 }
+
+// The letter as the game builds it.
+bool Built(void* pFont, u16 letter, Canvas* pOut)
+{
+    return PortGlyphPaint::Paint(GetGlyph, pFont, letter, pOut) || Compose(GetGlyph, pFont, letter, pOut);
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -192,7 +200,7 @@ int main(int argc, char** argv)
             {
                 View base, native;
                 Canvas c;
-                if (!GetGlyph(&font, t.mBase, &base) || !Compose(GetGlyph, &font, t.mLetter, &c))
+                if (!GetGlyph(&font, t.mBase, &base) || !Built(&font, t.mLetter, &c))
                 {
                     continue;
                 }
@@ -270,7 +278,7 @@ int main(int argc, char** argv)
         for (s32 i = 0; i < kLetterCount; i++)
         {
             Canvas c;
-            if (Compose(GetGlyph, &font, kLetters[i], &c))
+            if (Built(&font, kLetters[i], &c))
             {
                 x += Blit(&image, s, phys, x, y, c.mWidth, c.mHeight, c.mPixels.data(), c.mWidth, scale, 0x285038) + scale;
             }
@@ -296,7 +304,7 @@ int main(int argc, char** argv)
                     GetGlyph(&font, 'I', &v);
                     x += v.mWidth * scale;
                 }
-                else if (built && Compose(GetGlyph, &font, ch, &c))
+                else if (built && Built(&font, ch, &c))
                 {
                     x += Blit(&image, s, phys, x, ly, c.mWidth, c.mHeight, c.mPixels.data(), c.mWidth, scale, 0);
                 }

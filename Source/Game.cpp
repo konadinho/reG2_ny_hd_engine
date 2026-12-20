@@ -79,6 +79,8 @@
 #include "../port/src/heat_haze.hpp"
 // Port: TWIN STICK split frames freed with the game's palettes (FreeSplits).
 #include "../port/src/twin_stick.hpp"
+// Port: the effects' state dropped with the game (EndGame).
+#include "../port/src/game_effects.hpp"
 #endif
 #if defined(GTA2_PORT_SDL)
 // Port: a texture converted at the next scene (port/renderer/gbh_api.cpp).
@@ -1398,6 +1400,8 @@ Game::~Game()
     // the next game's first logic step, before Game::Draw sets it again.
     gViewCamera = NULL;
     PortTwinStick::FreeSplits();
+    // The port's effects hold the game's sprites and cars, freed below.
+    PortEffects::EndGame();
 #endif
 
     GTA2_DELETE_AND_NULL(gpRng);

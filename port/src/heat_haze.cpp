@@ -298,4 +298,10 @@ void HeatSprite(const Sprite* pSprite)
     (void)pSprite;
 #endif
 }
+
+void Reset()
+{
+    sNumHeat = 0;
+    memset(sHotSprite, 0, sizeof(sHotSprite));
+}
 } // namespace PortHeatHaze

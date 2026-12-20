@@ -814,9 +814,10 @@ bool Hud_Arrow::UpdateTargets()
 
 #if defined(GTA2_PORT)
 // The zoom the port adds to the original's: CAMERA ZOOM, and CAR ZOOM in a car
+bool port_InVehicle();
 static Fix16 PortArrowZoom()
 {
-    return PortCameraZoom(gGame_0x40->mLocalPlayer->mPlayerPed->get_car() ? PortCarCameraZoom(kFpOne_7064C4) : kFpOne_7064C4);
+    return PortCameraZoom(port_InVehicle() ? PortCarCameraZoom(kFpOne_7064C4) : kFpOne_7064C4);
 }
 #endif
 

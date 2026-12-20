@@ -28,4 +28,6 @@ void Pool(Fix16 x, Fix16 y);
 void GroundLayer(s32 layer);
 // Among them (SpriteTree::Draw), after the ground's: that layer's bloody tyre tracks, once.
 void DrawGround();
+// With the game (PortEffects::EndGame): its cars and peds, and the blood laid in it.
+void Reset();
 } // namespace PortBloodEffects

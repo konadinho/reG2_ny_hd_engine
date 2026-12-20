@@ -20,4 +20,6 @@ void SmokeLights(f32 scale);
 // Optional overrides for emergency siren lights from data/car_lights.ini (gated on port_car_lights_ini).
 void OverrideSirenLight(Car* pCar, s32 objectType, s32& argb, s32& xOffset, s32& yOffset, Fix16& radius, u8& intensity);
 #endif
+// With the game (PortEffects::EndGame): the lamp centres found in its style's sprites.
+void Reset();
 } // namespace PortLights

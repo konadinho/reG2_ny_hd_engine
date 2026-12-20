@@ -101,21 +101,29 @@ bool Enabled()
     return PortSettings::Retry() && InGame();
 }
 
-bool JobScriptRunning()
+// The GOSUB depth of the job's frame on the thread running a job's script, 0 if none runs.
+u8 JobDepth()
 {
     ScriptThread* pThread = miss2_0x11C_Pool->mPool.mpPrev;
     while (pThread && pThread != sJobThread)
     {
         pThread = pThread->mpNext;
     }
+    u8 depth = pThread ? pThread->mGosubStack->mCount : 0;
     for (ScriptStackFrame* pFrame = pThread ? pThread->mGosubStack->mCurrent : NULL; pFrame; pFrame = pFrame->mpNext)
     {
         if (pFrame == sJobFrame && pFrame->mReturnCmd == sJobReturn)
         {
-            return true;
+            return depth;
         }
+        depth--;
     }
-    return false;
+    return 0;
+}
+
+bool JobScriptRunning()
+{
+    return JobDepth() != 0;
 }
 
 s32 PassedCount(PortSaves::Checkpoint kind)
@@ -286,6 +294,7 @@ bool SpotAway(PortSaves::Spot* pSpot)
 void Start()
 {
     sRunning = PortSaves::kNoCheckpoint;
+    sJobThread = NULL;
     sLastMission = -1;
     sLastFrenzy = false;
     sShown = 0;
@@ -342,6 +351,16 @@ void JobLaunched(ScriptThread* pThread)
     sJobThread = pThread;
     sJobFrame = pThread->mGosubStack->mCurrent;
     sJobReturn = sJobFrame->mReturnCmd;
+}
+
+u8 JobFailDepth(const ScriptThread* pThread)
+{
+    const u8 depth = JobDepth();
+    if (!depth)
+    {
+        return 2;
+    }
+    return pThread == sJobThread ? depth + 1 : 0;
 }
 
 void JobLoaded(const SCR_CMD_HEADER* pCmd, u16 base)

@@ -1,5 +1,7 @@
 // Modified for nyc1999 (2026-12-17).
 #include "day_night.hpp"
+#include "explored.hpp"
+#include "saves.hpp"
 #include "Camera.hpp"
 #include "Draw.hpp"
 #include "TextureCache.hpp"
@@ -41,11 +43,15 @@ f32 SmoothStep(f32 from, f32 to, f32 x)
     return t * t * (3.0f - 2.0f * t);
 }
 
+// The hour the level started at, in minutes from midnight; -1 for START TIME.
+s32 sSavedMinute = -1;
+
 // The time of day in [0, 1).
 f32 DayFraction(u32* pMinute = NULL)
 {
     const u32 dayTicks = PortSettings::DayLength() * kTicksPerMinute;
-    const u32 tick = (static_cast<u32>(gpRng->get_cur_rng()) + PortSettings::StartTime() * dayTicks / 24) % dayTicks;
+    const u32 startMinute = sSavedMinute >= 0 ? sSavedMinute : PortSettings::StartTime() * 60;
+    const u32 tick = (static_cast<u32>(gpRng->get_cur_rng()) + startMinute * dayTicks / 1440) % dayTicks;
     if (pMinute)
     {
         *pMinute = tick * 1440 / dayTicks;
@@ -206,6 +212,39 @@ void SetDay(f32 day)
     sDay = day;
 }
 } // namespace
+
+void Start(const char_type* pSaveName)
+{
+    sSavedMinute = -1;
+    struct
+    {
+        u8 mExplored[PortExplored::kBytes];
+        u16 mMinute;
+    } extra;
+    if (pSaveName && *pSaveName && PortSaves::IsValid(pSaveName) &&
+        PortSaves::ReadExtra(pSaveName, &extra, PortExplored::kBytes + sizeof(extra.mMinute)) ==
+            PortExplored::kBytes + sizeof(extra.mMinute) &&
+        extra.mMinute < 1440)
+    {
+        sSavedMinute = extra.mMinute;
+    }
+}
+
+void ForgetSavedHour()
+{
+    sSavedMinute = -1;
+}
+
+u16 Minute()
+{
+    if (!gpRng)
+    {
+        return static_cast<u16>(sSavedMinute >= 0 ? sSavedMinute : PortSettings::StartTime() * 60);
+    }
+    u32 minute;
+    DayFraction(&minute);
+    return static_cast<u16>(minute);
+}
 
 void SetAmbient(f32 ambient)
 {

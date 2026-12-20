@@ -43,6 +43,15 @@ f32 Smooth(f32 t)
 }
 } // namespace
 
+void Reset()
+{
+    for (s32 i = 0; i < kMaxPools; i++)
+    {
+        sPools[i] = {};
+    }
+    sNext = 0;
+}
+
 void Pool(Fix16 x, Fix16 y)
 {
     if (!PortSettings::WetBlood() || gPortNoDraw)

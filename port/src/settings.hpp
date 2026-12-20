@@ -175,7 +175,7 @@ bool GibsByCars();
 bool WetBlood();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
-// level starts at.
+// level starts at (a saved game at its saved hour).
 bool DayNightCycle();
 s32 DayLength();
 s32 StartTime();

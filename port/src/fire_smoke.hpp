@@ -9,4 +9,6 @@ namespace PortFireSmoke
 // In the map's draw, after the sprites of each layer from 1 to 7 (MapRenderer::Draw): the smoke and embers whose
 // height is in that layer (7: and above), so that the blocks drawn next hide them as they hide the game's sprites.
 void DrawLayer(s32 layer);
+// With the game (PortEffects::EndGame): its fires, and the smoke frames read from its style.
+void Reset();
 } // namespace PortFireSmoke

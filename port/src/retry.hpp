@@ -22,6 +22,10 @@ void JobLoaded(const SCR_CMD_HEADER* pCmd, u16 base);
 bool CanLaunchJob();
 // ScriptThread::launch_mission, once that thread runs the job's script.
 void JobLaunched(ScriptThread* pThread);
+// ScriptThread::MissionFailOnDeathOrArrest: the GOSUB depth that thread fails a job from, one above its launch's (the
+// job's main GOSUB, whose RETURN goes on to the job's cleanup); 0 while another thread runs a launched job, the
+// original's 2 if none does.
+u8 JobFailDepth(const ScriptThread* pThread);
 // After each logic step.
 void AfterStep();
 // DO_BASIC_KF, that command's frenzy failed. FRENZY RESPAWN (settings.hpp): it is no longer marked started in the

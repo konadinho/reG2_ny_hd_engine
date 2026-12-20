@@ -14,4 +14,6 @@ void Shot(const Sprite* pShooter);
 // that they lie under them, and the smoke and the casings in the air after them (PortFireSmoke::DrawLayer).
 void DrawGround(s32 layer);
 void DrawLayer(s32 layer);
+// With the game (PortEffects::EndGame): the guns still hot hold its sprites.
+void Reset();
 } // namespace PortGunFx

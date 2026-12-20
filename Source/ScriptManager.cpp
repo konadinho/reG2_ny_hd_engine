@@ -745,6 +745,13 @@ void ScriptManager::LoadSubScripts()
 MATCH_FUNC(0x512770)
 SCR_CMD_HEADER* ScriptManager::GetBasePointer(u16 idx)
 {
+#if defined(GTA2_PORT)
+    // Port: past the table, as an ended thread's line 0xFFFF, there is no command.
+    if (idx >= GTA2_COUNTOF(mBasePointers))
+    {
+        return NULL;
+    }
+#endif
     if (!mBasePointers[idx])
     {
         return NULL;

@@ -64,3 +64,13 @@ void ScriptGosubStack::PopToDepth(u8 count)
         PopFrame();
     }
 }
+
+#if defined(GTA2_PORT)
+void ScriptGosubStack::FreeToDepth(u8 count)
+{
+    while (mCount > count && mCurrent)
+    {
+        FreeFrame(PopFrame());
+    }
+}
+#endif

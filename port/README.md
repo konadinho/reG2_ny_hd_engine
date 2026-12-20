@@ -66,7 +66,8 @@ Settings live in `gta2_registry.ini` (the registry keys of the Windows game). Wh
 has no `data/<code>.gxt`, the start picks the first of the system's preferred languages that the game has, else
 English, else any language there. Its value may also be `pl`, `pt_BR`, `pt_PT`, `nl`, `ru`, `uk` or `tr`: the
 port's translations (`resources/translations/<code>.txt`, or `translations/<code>.txt` in the game folder, read first)
-over the English text, with the letters the fonts lack built from their own glyphs (`src/glyph_compose.cpp`). Alt+Enter switches
+over the English text, with the letters the fonts lack built from their own glyphs (`src/glyph_compose.cpp`), or for
+the big message font painted in its colours from shape masks (`src/glyph_paint.cpp`). Alt+Enter switches
 between window and full screen, and is no Enter for the game or the menus. Other keys pressed with Left Alt
 (LOOK AROUND by default) act as usual: the original dropped Space, Tab and Enter while it was held. Every gamepad drives the player (only those whose name contains
 `GTA2_GAMEPAD` if set): a button counts on any of them, the sticks are those of the pad used last.

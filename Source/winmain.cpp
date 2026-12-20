@@ -65,8 +65,10 @@
 #include "sprite.hpp"
 #include "TextTable.hpp"
 #if defined(GTA2_PORT)
-// Port: AUTOSAVE, the places explored, the frame loop, the MINIMAP, the settings menu, RETRY JOBS and INFINITE LIVES.
+// Port: AUTOSAVE, the places explored, the day-night cycle, the frame loop, the MINIMAP, the settings menu, RETRY JOBS
+// and INFINITE LIVES.
 #include "../port/src/autosave.hpp"
+#include "../port/src/day_night.hpp"
 #include "../port/src/explored.hpp"
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/minimap.hpp"
@@ -1004,11 +1006,12 @@ EXPORT void __stdcall InitializeGame()
 
     gGame_0x40->LoadGameFiles();
 #if defined(GTA2_PORT)
-    // Port: AUTOSAVE, RETRY JOBS and the places explored start with the level; a church save goes to plyslotN.svg,
-    // never over the file the level was loaded from (an autosave, a copy or a checkpoint).
+    // Port: AUTOSAVE, RETRY JOBS, the places explored and the cycle's hour start with the level; a church save goes to
+    // plyslotN.svg, never over the file the level was loaded from (an autosave, a copy or a checkpoint).
     PortAutosave::Start();
     PortRetry::Start();
     PortExplored::Start(gGameSession.GetSaveName());
+    PortDayNight::Start(gGameSession.GetSaveName());
     gGameSession.SetSaveFileName("");
 #endif
     gGame_0x40->BootGame();
