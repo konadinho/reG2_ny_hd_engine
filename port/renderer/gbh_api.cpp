@@ -1953,9 +1953,10 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     // Ambient occlusion needs world positions: those of FLAG_LIGHTING draws, and the game's tiles and sprites at NOON.
     const bool occluded = gAoStrength > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
                           !softShadow && !(flags & FLAG_INTERNAL_BLIT) && pVerts != gpScreenVerts;
-    // SUN SHADOWS: the same draws, by their world positions.
-    const bool sunlit = gSunShare > 0.0f && gpSunCells && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
-                        !softShadow && !(flags & FLAG_INTERNAL_BLIT) && pVerts != gpScreenVerts;
+    // SUN SHADOWS: the same draws, by their world positions, and the sprites' soft shadows, which merge with the shade.
+    const bool sunlit = gSunShare > 0.0f && gpSunCells &&
+                        (softShadow || ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1])) &&
+                        !(flags & FLAG_INTERNAL_BLIT) && pVerts != gpScreenVerts;
     f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     u32 unlit[4];
     const u32 numNear = lit || shadowLit ? NearLights(pVerts + 4, count) : 0;

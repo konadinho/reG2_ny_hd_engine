@@ -185,30 +185,4 @@ void Update()
     (void)changed;
 #endif
 }
-
-f32 SunLight(f32 x, f32 y, f32 z, const f32* pSun)
-{
-    if (!sSunOn || pSun[2] <= 0.0f)
-    {
-        return 1.0f;
-    }
-    // As the scene shader's SunLight: blocks on the way to the sun, each by the length of ray inside it over a width
-    // growing with the distance, for at most 8 blocks, the start's own block left out; in short fixed steps here.
-    const f32 kStep = 1.0f / 16;
-    const s32 startX = (s32)floorf(x), startY = (s32)floorf(y), startZ = (s32)floorf(z);
-    f32 sum = 0.0f;
-    for (f32 t = kStep * 0.5f; t < 8.0f && sum < 1.0f; t += kStep)
-    {
-        const s32 cx = (s32)floorf(x + pSun[0] * t), cy = (s32)floorf(y + pSun[1] * t), cz = (s32)floorf(z + pSun[2] * t);
-        if (cz >= kLevels || cx < 0 || cy < 0 || cx >= kSize || cy >= kSize || cz < 0)
-        {
-            break;
-        }
-        if (cx != startX || cy != startY || cz != startZ)
-        {
-            sum += sCells[cz][cy][cx] / 255.0f * kStep / (0.05f + 0.03f * t);
-        }
-    }
-    return sum >= 1.0f ? 0.0f : 1.0f - sum;
-}
 } // namespace PortAmbientOcclusion

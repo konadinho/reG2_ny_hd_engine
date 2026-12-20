@@ -337,11 +337,12 @@ const char* kSceneFS =
     // a ray that only grazes a roof's edge or a wall's corner shades a little, so the shade's edges are soft, the more so
     // the further the block that casts it. In the pixel's own column only a run wholly above it counts (a bridge), so
     // roofs, streets and walls do not shade themselves. The walk ends 8 blocks out or above the highest block.
-    "float SunLight(vec3 dx, vec3 dy)\n"
+    // lift (nyc1999): how far above its flat quad the ground is read, for a sprite's shadow.
+    "float SunLight(vec3 dx, vec3 dy, float lift)\n"
     "{\n"
     "    vec3 n = cross(dx, dy);\n"
     "    n = dot(n, n) > 1e-24 ? normalize(n) : vec3(0.0, 0.0, 1.0);\n"
-    "    vec3 p = vWorld + n * 0.02;\n"
+    "    vec3 p = vWorld + n * 0.02 + vec3(0.0, 0.0, lift);\n"
     "    vec3 d = uSunDir;\n"
     "    float reach = min(8.0, (uSunGrid.w - p.z) / d.z);\n"
     "    ivec2 c = ivec2(floor(p.xy));\n"
@@ -395,6 +396,13 @@ const char* kSceneFS =
     "            vec3 l = min(255.0 * LightSum(0.0, vec3(0.0, 0.0, 1.0)) + uAmbient, vec3(255.0));\n"
     "            a *= 0.5 + 0.5 * min((uAmbient.r + uAmbient.g + uAmbient.b) / max(l.r + l.g + l.b, 1.0), 1.0);\n"
     "        }\n"
+    // SUN SHADOWS: the ground under it may already be in a building's shade. The two are one shape of one darkness:
+    // the sprite's shadow adds only what it takes beyond the shade's (the larger of the two, not their sum).
+    "        if (uSun > 0.0 && vAo > 0.0 && a > 0.004)\n"
+    "        {\n"
+    "            float g = dot(mix(uSunShade, vec3(1.0), SunLight(worldDx, worldDy, 1.0 / 16.0)), vec3(1.0 / 3.0));\n"
+    "            a = max(a - (1.0 - g), 0.0) / max(g, 0.01);\n"
+    "        }\n"
     "        oColor = vec4(0.0);\n"
     "        oBloom = vec4(0.0);\n"
     "        oShadow = vec4(a);\n"
@@ -425,7 +433,7 @@ const char* kSceneFS =
     // SUN SHADOWS take the sun's share of the ambient light; the sky's stays, a little bluer. Not the lights.
     "    vec3 sun = vec3(1.0);\n"
     "    float sunVis = 1.0;\n"
-    "    if (uSun > 0.0 && vAo > 0.0 && uAdditive == 0 && t.a > 0.004) { sunVis = SunLight(worldDx, worldDy); sun = mix(uSunShade, vec3(1.0), sunVis); }\n"
+    "    if (uSun > 0.0 && vAo > 0.0 && uAdditive == 0 && t.a > 0.004) { sunVis = SunLight(worldDx, worldDy, 0.0); sun = mix(uSunShade, vec3(1.0), sunVis); }\n"
     "    if (PIXEL_LIT)\n"
     "    {\n"
     // Ambient occlusion takes the ambient light and a quarter of the lights' (kAoOfLights in gbh_api.cpp). A tinted
@@ -441,7 +449,7 @@ const char* kSceneFS =
     "    oColor = t * c;\n"
     "    if (uAoDebug != 0 && vAo > 0.0) oColor.rgb = vec3(ao) * t.a;\n"
     // GTA2_SUN_DEBUG=1: the sun reaching each pixel in grey; 2: the world position (x, y in blocks, z in eighths).
-    "    if (uSunDebug != 0 && uSunDebug < 3 && uSun > 0.0 && vAo > 0.0) oColor.rgb = (uSunDebug == 1 ? vec3(SunLight(worldDx, worldDy)) : vec3(fract(vWorld.xy), vWorld.z / 8.0)) * t.a;\n"
+    "    if (uSunDebug != 0 && uSunDebug < 3 && uSun > 0.0 && vAo > 0.0) oColor.rgb = (uSunDebug == 1 ? vec3(SunLight(worldDx, worldDy, 0.0)) : vec3(fract(vWorld.xy), vWorld.z / 8.0)) * t.a;\n"
     "    if (PIXEL_LIT) oColor.rgb += min(gHaze, vec3(0.3)) * t.a;\n"
     "    vec3 emissive = vec3(0.0);\n"
     "    if (uHasEmissive != 0 && uNight > 0.001)\n"

@@ -9,8 +9,4 @@ namespace PortAmbientOcclusion
 {
 // Once per drawn frame, before the map: builds the volume for a new map and keeps it in step with block changes.
 void Update();
-
-// SUN SHADOWS: how much of the sun reaches the point (x, y, z in blocks), 1 in the sun, 0 in a building's shade, as the
-// renderer's shadow has it; 1 while SUN SHADOWS has no volume. pSun: the unit vector toward the sun.
-f32 SunLight(f32 x, f32 y, f32 z, const f32* pSun);
 } // namespace PortAmbientOcclusion

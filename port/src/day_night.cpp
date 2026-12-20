@@ -357,7 +357,8 @@ f32 SpriteSun(f32* pSun, f32* pStrength)
     {
         SunDirection(pSun);
         RefreshSunConfig();
-        *pStrength = sSunStrength;
+        // What the buildings' full shade takes by day: the sun's share, and the tint of the sky's light left.
+        *pStrength = 1.0f - (1.0f - sSunStrength) * (sSunTint[0] + sSunTint[1] + sSunTint[2]) / 3.0f;
     }
     return day > 0.0f ? day : 0.0f;
 #else

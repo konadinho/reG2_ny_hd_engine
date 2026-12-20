@@ -1,7 +1,6 @@
 // Modified for nyc1999 (2026-12-17).
 #include "shadows.hpp"
 #include "Camera.hpp"
-#include "ambient_occlusion.hpp"
 #include "day_night.hpp"
 #include "Function.hpp"
 #include "Globals.hpp"
@@ -39,8 +38,8 @@ const s32 kSoftShadowFlag = 0x40000000;
 // from its own sun-side edge: the shadow begins under the body (no gap at any hour) and reaches as far beyond it as a
 // standing body of the sprite's kind would cast, its own height / tan(elevation) (a ped standing, a car a low box,
 // any other object lower still), at most kSunMaxLength blocks. It fades and softens toward the tip, and takes away
-// the sun's share of the light (gl_sun_strength), as the buildings' shade does. With Daylight() falling it blends
-// back into the night's shadow (moved +x +y, 0xA0), which is unchanged.
+// as much light as the buildings' shade does, with which the renderer merges it where they meet (SUN SHADOWS). With
+// Daylight() falling it blends back into the night's shadow (moved +x +y, 0xA0), which is unchanged.
 const f32 kPedHeight = 0.3f;
 const f32 kCarHeight = 0.2f;
 const f32 kObjectHeight = 0.12f;
@@ -66,11 +65,6 @@ bool Draw(Sprite* pSprite, STexture* pTexture)
     f32 sun[3] = {0.0f, 0.0f, 1.0f};
     f32 strength = 0.0f;
     f32 day = PortDayNight::SpriteSun(sun, &strength);
-    if (day > 0.0f)
-    {
-        // In a building's shade (SUN SHADOWS) the sun casts nothing: the night's contact shadow stays.
-        day *= PortAmbientOcclusion::SunLight(pSprite->mXy.x.ToFloat(), pSprite->mXy.y.ToFloat(), ground.ToFloat() + kContact, sun);
-    }
     const f32 flat = sqrtf(sun[0] * sun[0] + sun[1] * sun[1]);
     day = flat > 1e-4f ? day : 0.0f;
 
