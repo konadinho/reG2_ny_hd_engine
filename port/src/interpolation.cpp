@@ -22,7 +22,7 @@
 #if defined(GTA2_PORT_SDL)
 s32 port_GetHiresSubFrameCount(u16 trueSpriteIdx);
 s32 port_GetHiresWeaponSubFrameCount(u16 trueSpriteIdx, s32 weaponPlusOne);
-s32 port_GetHiresIdleCount(u16 trueSpriteIdx);
+s32 port_GetHiresIdleCount(u16 trueSpriteIdx, bool bFidget);
 unsigned port_RegistryGeneration();
 #else
 static s32 port_GetHiresSubFrameCount(u16)
@@ -33,7 +33,7 @@ static s32 port_GetHiresWeaponSubFrameCount(u16, s32)
 {
     return 0;
 }
-static s32 port_GetHiresIdleCount(u16)
+static s32 port_GetHiresIdleCount(u16, bool)
 {
     return 0;
 }
@@ -1289,6 +1289,32 @@ void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon)
     info.mStateChanged = stateChanged;
 }
 
+// The picture of the standing series to draw: rounds of the standing loop, and now and then the fidget once instead.
+// Which rounds is picked from the ped's id, so peds do not move in step and the game's own random numbers are left
+// alone. The first round is always the loop.
+static s32 IdleImage(const PedAnimInfo& info, s32 count, s32 fidgetCount)
+{
+    s32 step = static_cast<s32>((static_cast<f32>(info.mIdleTicks) + sCurrentAlpha) / kIdleTicksPerImage);
+    if (fidgetCount <= 0)
+    {
+        return step % count;
+    }
+    for (u32 round = 0;; round++)
+    {
+        u32 h = (static_cast<u32>(info.mInstanceId) * 2654435761u) ^ (round * 2246822519u);
+        h ^= h >> 15;
+        h *= 3266489917u;
+        h ^= h >> 13;
+        const bool fidget = round > 0 && h % 3u == 0;
+        const s32 length = fidget ? fidgetCount : count;
+        if (step < length)
+        {
+            return fidget ? 1000 + step : step;
+        }
+        step -= length;
+    }
+}
+
 bool PedDrawAlt(const Sprite* pSprite, u16 trueSpriteIdx, s32* pWeapon, s32* pIdleImage, s32* pIdleShift)
 {
     *pWeapon = 0;
@@ -1312,10 +1338,10 @@ bool PedDrawAlt(const Sprite* pSprite, u16 trueSpriteIdx, s32* pWeapon, s32* pId
     if (info.mIdle && info.mFrame <= trueSpriteIdx)
     {
         const u16 first = static_cast<u16>(trueSpriteIdx - info.mFrame);
-        const s32 count = port_GetHiresIdleCount(first);
+        const s32 count = port_GetHiresIdleCount(first, false);
         if (count > 0)
         {
-            *pIdleImage = static_cast<s32>((static_cast<f32>(info.mIdleTicks) + sCurrentAlpha) / kIdleTicksPerImage) % count;
+            *pIdleImage = IdleImage(info, count, port_GetHiresIdleCount(first, true));
             *pIdleShift = info.mFrame;
         }
     }

@@ -1128,7 +1128,8 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
         if (gDrawIdleImage >= 0)
         {
             altId = 100 + gDrawIdleImage;
-            snprintf(suffix, sizeof(suffix), "_i%d", gDrawIdleImage);
+            // Images from 1000 up are the fidget series.
+            snprintf(suffix, sizeof(suffix), "_%c%d", gDrawIdleImage >= 1000 ? 'j' : 'i', gDrawIdleImage % 1000);
             shift = -gDrawIdleShift;
             subFrame = 0;
         }
@@ -2607,9 +2608,9 @@ void port_SetDrawAlt(s32 weaponPlusOne, s32 idleImage, s32 idleShift)
     gDrawIdleShift = idleShift;
 }
 
-// The frames of a ped's slow standing series, sprite_NNNN_i0.png, _i1.png, ... named after the sprite of its first
-// standing frame; 0 when there is none.
-s32 port_GetHiresIdleCount(u16 trueSpriteIdx)
+// The frames of a ped's slow standing series, sprite_NNNN_i0.png, _i1.png, ... (or its occasional fidget, _j0.png,
+// ...) named after the sprite of its first standing frame; 0 when there is none.
+s32 port_GetHiresIdleCount(u16 trueSpriteIdx, bool bFidget)
 {
     static std::map<u32, s32> sCounts;
     if (!gHiresTextures || !gGameStyleCache)
@@ -2621,7 +2622,7 @@ s32 port_GetHiresIdleCount(u16 trueSpriteIdx)
     {
         return 0;
     }
-    const u32 key = ((u32)(uintptr_t)gGameStyleCache << 12) ^ trueSpriteIdx;
+    const u32 key = (((u32)(uintptr_t)gGameStyleCache << 12) ^ trueSpriteIdx) * 2u + (bFidget ? 1u : 0u);
     auto found = sCounts.find(key);
     if (found != sCounts.end())
     {
@@ -2631,7 +2632,7 @@ s32 port_GetHiresIdleCount(u16 trueSpriteIdx)
     for (; count < 256; count++)
     {
         char path[256];
-        snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_i%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, count);
+        snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_%c%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, bFidget ? 'j' : 'i', count);
         if (!HiresFileExists(path))
         {
             break;
