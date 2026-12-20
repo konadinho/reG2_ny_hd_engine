@@ -14,9 +14,10 @@ This repository is **only the engine**. It contains no GTA2 files and none of th
 
 ## What this fork adds
 
-Everything is a setting in the game's registry file, **off by default**. With all of them off the game runs as
-upstream reG2 does. Two extra options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause menus,
-switch them on and off live.
+Everything is a setting in the game's registry file (`gta2_registry.ini`). **A new profile, or an older one the first time this build opens it, gets all of them on**
+(HD GROUND stays off), and the dusk window and night tint of the mod's look set. A setting the profile already holds is
+never changed, and one you switch off stays off. With all of them off the game runs as upstream reG2 does. Two extra
+options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause menus, switch them on and off live.
 
 | Patch | Menu entry | Key |
 |---|---|---|
@@ -36,7 +37,7 @@ switch them on and off live.
 | Sprite shadows that follow the sun | SHADOWS FOLLOW SUN | `gl_sprite_sun_shadows` |
 | Gibs, also for kills by cars | GIBS, GIBS BY CARS | `gibs`, `gibs_car` |
 | Wet blood pools and tyre tracks with a sun glint | WET BLOOD | `gl_wet_blood` |
-| HD GROUND, a switch between two sets of HD ground tiles | HD GROUND | `r2_344` |
+| HD GROUND, a switch between two sets of HD ground tiles | HD GROUND | `gl_hires_ground_set` |
 
 The changes are in `port/` (renderer, lighting, day and night, settings and menus) with small hooks in `Source/`
 (`sprite.cpp`, `Hud.cpp`, `Ped.cpp`, `char.cpp` and a few more). The commit history has one commit per step.
