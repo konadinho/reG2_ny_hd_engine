@@ -21,6 +21,7 @@
 #include "map_0x370.hpp"
 #include "png.hpp"
 #include "registry.hpp"
+#include "settings.hpp"
 #include "sprite.hpp"
 #include "winmain.hpp"
 #include <math.h>
@@ -188,6 +189,8 @@ const Art kArt[] = {
 };
 bool sLoaded;
 bool sLoadedOk;
+bool sCustomArt; // loaded with NYC1999 MINIMAP's art
+u32 sArtGeneration;
 
 const s32 kLevels = 8;
 // Tiles a style has (gtx_0x106C::InitTileMapping): a lid's tile above them is no picture. 1023 marks a diagonal block's
@@ -733,13 +736,16 @@ u32 Rgba(f32 r, f32 g, f32 b, f32 a)
 
 bool Load()
 {
-    if (sLoaded)
+    const bool customMinimap = PortSettings::NycMinimap();
+    if (sLoaded && customMinimap == sCustomArt)
     {
         return sLoadedOk;
     }
+    const bool reload = sLoaded;
     sLoaded = true;
     sLoadedOk = true;
-    const bool customMinimap = gRegistry.Get_Screen_Setting("port_minimap_custom", 0) != 0;
+    sCustomArt = customMinimap;
+    sArtGeneration += reload;
     for (const Art& art : kArt)
     {
         for (s32 s = 0; s < 2; s++)
@@ -770,6 +776,7 @@ bool Load()
             {
                 sLoadedOk &= PortPng::Decode(art.mPng[s], art.mSize[s], &p.mPixels, &p.mWidth, &p.mHeight);
             }
+            p.mVersion += reload;
         }
     }
     // The blip grey: the red dome's shading, its brightest texel white, to take the targets' colour.
@@ -788,6 +795,11 @@ bool Load()
         }
     }
     return sLoadedOk;
+}
+
+u32 ArtGeneration()
+{
+    return sArtGeneration;
 }
 
 bool GangColour(s32 arrowColour, f32* pRgb)

@@ -83,12 +83,12 @@ f32 BlocksAcross(const Sprite* pSprite)
 // their row or in their column. Rounded corners keep their outside.
 void SealFrame(Slot slot, f32 inset)
 {
-    static bool sSealed[kNumSlots];
-    if (sSealed[slot])
+    static u32 sSealed[kNumSlots]; // the art's generation + 1 it was sealed at
+    if (sSealed[slot] == ArtGeneration() + 1)
     {
         return;
     }
-    sSealed[slot] = true;
+    sSealed[slot] = ArtGeneration() + 1;
     for (s32 s = 0; s < 2; s++)
     {
         Picture& p = sPictures[slot][s];
@@ -679,6 +679,8 @@ void Draw()
     v.mAlpha = !top && !placed && gHud_2B00->mBrief.mCurrBriefs && frameLeft + width * v.mUi > briefLeft ? 0.3f : 1.0f;
 
     v.mLens = ScreenLens();
+    // NYC1999 MINIMAP switched in a game: its art read again (a no-op while the setting is as at the last load).
+    Load();
     if (!skin.mRound)
     {
         ReadyGlass(skin.mFrame, skin.mInset);

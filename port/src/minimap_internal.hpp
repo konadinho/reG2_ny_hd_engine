@@ -63,6 +63,8 @@ struct Picture
 extern Picture sPictures[kNumSlots][2];
 // The pictures from their PNGs (once): false if one does not decode.
 bool Load();
+// Raised when Load reads other art, for what was made from it to be made again.
+u32 ArtGeneration();
 
 // The map: 256x256 blocks at kTexelsPerBlock texels across each, a texel the average colour of its part of the block's
 // lid. The 3DS holds a quarter of the texels, for its memory.

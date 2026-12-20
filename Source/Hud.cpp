@@ -10,6 +10,7 @@
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/minimap.hpp"
+#include "../port/src/settings.hpp"
 #endif
 #include "hud_message_priority.hpp"
 #include "hud_brief_priority.hpp"
@@ -2408,12 +2409,7 @@ void Hud_Brief::DrawBrief()
         PortUiCentred centred;
         if (!PortPauseMenu::IsDrawingStats())
         {
-            static s32 sBriefBackdrop = -1;
-            if (sBriefBackdrop < 0)
-            {
-                sBriefBackdrop = gRegistry.Get_Screen_Setting("hud_brief_backdrop", 0);
-            }
-            if (sBriefBackdrop != 0)
+            if (PortSettings::NycBriefBackdrop())
             {
                 const f32 firstY = static_cast<f32>(480 - GetLineSpacingFromFontType_5D7700_inlined(gBriefFont) * mNumLines);
                 const s32 maxW = Frontend::GetMaxTextWidth(mStr, gBriefFont);
@@ -2667,12 +2663,7 @@ void Hud_CarName::DrawCarName()
     {
 #if defined(GTA2_PORT)
         s32 draw_y = mYpos;
-        static s32 sCarNameBottom = -1;
-        if (sCarNameBottom < 0)
-        {
-            sCarNameBottom = gRegistry.Get_Screen_Setting("hud_carname_bottom", 0);
-        }
-        const bool bottomActive = (sCarNameBottom != 0 && !PortPauseMenu::IsDrawingStats());
+        const bool bottomActive = PortSettings::NycCarNameBottom() && !PortPauseMenu::IsDrawingStats();
         if (bottomActive)
         {
             s32 target_y = 457;

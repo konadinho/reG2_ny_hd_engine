@@ -56,6 +56,8 @@ enum Page
     kDisplayPage,
     kSoundPage,
     kControlsPage,
+    kNycLookPage,
+    kNycEffectsPage,
     kStatsPage,
     kTranscriptPage,
     kMapPage,
@@ -94,7 +96,8 @@ struct Item
 };
 
 const s32 kMaxItems = 21;
-const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"STATISTICS",
+const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"NYC1999 LOOK",
+                                           L"NYC1999 EFFECTS", L"STATISTICS",
                                            L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
@@ -265,7 +268,11 @@ s32 Items(Page page, Item* pItems)
             {
                 pItems[n++] = Item{kGoTo, kLoadPage, false};
             }
+#if defined(GTA2_PORT_SDL)
+            for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kNycEffectsPage; page++)
+#else
             for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kControlsPage; page++)
+#endif
             {
                 pItems[n++] = Item{kGoTo, page, inGame && (page == kGamePage || (sNetwork && page == kGraphicsPage))};
             }
@@ -279,6 +286,10 @@ s32 Items(Page page, Item* pItems)
             return SettingsPage(pItems, PortSettings::kDisplaySettings, PortSettings::kNumDisplaySettings);
         case kSoundPage:
             return SettingsPage(pItems, PortSettings::kSoundSettings, PortSettings::kNumSoundSettings);
+        case kNycLookPage:
+            return SettingsPage(pItems, PortSettings::kNycLookSettings, PortSettings::kNumNycLookSettings);
+        case kNycEffectsPage:
+            return SettingsPage(pItems, PortSettings::kNycEffectsSettings, PortSettings::kNumNycEffectsSettings);
         case kStatsPage:
         case kTranscriptPage:
         case kPlayersPage:
@@ -776,14 +787,17 @@ void DrawSlider(const Slider& slider, f32 x, f32 y, bool selected, bool dim)
     Rect(knob - 3, middle - 7, knob + 3, middle + 7, colour);
 }
 
-// What a network game turns off (port/docs/netcode.md): TWIN STICK and MINIMAP with their settings, and the camera's.
+// What a network game turns off (port/docs/netcode.md): TWIN STICK and MINIMAP with their settings, the camera's, and
+// the gibs, the dusk and the sun, which a network game does without.
 bool OffInNetworkGame(const Item& item)
 {
     const PortSettings::Id id = static_cast<PortSettings::Id>(item.mArg);
     const PortSettings::Id need = PortSettings::Requirement(id);
     return sNetwork && item.mKind == kSetting &&
         (id == PortSettings::kControls || id == PortSettings::kZoom || id == PortSettings::kCarZoom || id == PortSettings::kCarCamera ||
-         id == PortSettings::kMinimap || need == PortSettings::kControls || need == PortSettings::kMinimap);
+         id == PortSettings::kMinimap || need == PortSettings::kControls || need == PortSettings::kMinimap ||
+         id == PortSettings::kGibs || id == PortSettings::kGibsByCars || id == PortSettings::kNycDusk || id == PortSettings::kNycSeason ||
+         id == PortSettings::kSunShadows || id == PortSettings::kNycSunStrength || id == PortSettings::kSpriteSunShadows);
 }
 
 bool IsEnabled(const Item& item)
@@ -807,7 +821,18 @@ void DrawRequirement(const Item& item, f32 x, f32 y)
         Text(Translate(L"NOT IN NETWORK GAMES"), x, y, MenuFont());
         return;
     }
-    const PortSettings::Id requirement = PortSettings::Requirement(static_cast<PortSettings::Id>(item.mArg));
+    const PortSettings::Id id = static_cast<PortSettings::Id>(item.mArg);
+    if (const wchar_t* pMissing = PortSettings::Missing(id))
+    {
+        Text(Translate(pMissing), x, y, MenuFont());
+        return;
+    }
+    PortSettings::Id requirement = PortSettings::Requirement(id);
+    // The one to turn on first: an NYC1999 setting's requirement may be greyed itself.
+    while (id > PortSettings::kNycLook && PortSettings::Requirement(requirement) != PortSettings::kCount && !PortSettings::Enabled(requirement))
+    {
+        requirement = PortSettings::Requirement(requirement);
+    }
     wchar_t text[64];
     const wchar_t* pName = requirement == PortSettings::kLighting ? L"DAY-NIGHT CYCLE"
                                                                   : (requirement == PortSettings::kControls ? L"TWIN STICK" : PortSettings::Name(requirement));
@@ -1083,7 +1108,7 @@ const f32 kStatStep = 24;
 // The frontend's settings and CONTROLS pages cover the logo, for room.
 bool HidesLogo()
 {
-    return !port_GameRunning() && sPage >= kGamePage && sPage <= kControlsPage;
+    return !port_GameRunning() && sPage >= kGamePage && sPage <= kNycEffectsPage;
 }
 
 f32 ListTop()

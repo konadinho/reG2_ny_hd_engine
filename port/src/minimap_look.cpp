@@ -777,9 +777,11 @@ void DrawScanlines(const View& v, f32 strength)
 void ReadyGlass(Slot frame, f32 inset)
 {
     static Slot sFrame = kNumSlots;
-    if (sFrame != frame)
+    static u32 sArt;
+    if (sFrame != frame || sArt != ArtGeneration())
     {
         sFrame = frame;
+        sArt = ArtGeneration();
         BuildGlass(frame, inset, 0.7f);
     }
 }

@@ -67,6 +67,24 @@ enum Id
     kGibs,
     kGibsByCars,
     kWetBlood,
+    // NYC1999 LOOK and NYC1999 EFFECTS: the mod's own changes. kNycLook and kNycDusk set several keys at once.
+    kNycLook,
+    kNycHdTextures,
+    kNycGlowWindows,
+    kNycWindowLight,
+    kNycCarGloss,
+    kNycDayReflections,
+    kNycCarLights,
+    kNycSmoothWalking,
+    kNycDusk,
+    kNycLampFalloff,
+    kNycSunStrength,
+    kNycSeason,
+    kNycMinimap,
+    kNycCarNameBottom,
+    kNycBriefBackdrop,
+    kNycLampMirror, // not built yet: in no page without GTA2_NYC_LAMP_MIRROR
+    kNycSunOnCars,  // not built yet: in no page without GTA2_NYC_SUN_GLINT
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -78,6 +96,9 @@ enum Id
     kViewGroup,
     kHudGroup,
     kTouchGroup,
+    kNycArtGroup,
+    kNycLightGroup,
+    kNycEffectsGroup,
     kGroupsEnd,
 };
 
@@ -90,6 +111,10 @@ extern const Id kDisplaySettings[];
 extern const s32 kNumDisplaySettings;
 extern const Id kSoundSettings[];
 extern const s32 kNumSoundSettings;
+extern const Id kNycLookSettings[];
+extern const s32 kNumNycLookSettings;
+extern const Id kNycEffectsSettings[];
+extern const s32 kNumNycEffectsSettings;
 
 // The port's menu texts in the language of the loaded text table, from their English text.
 const wchar_t* Translate(const wchar_t* pEnglish);
@@ -116,6 +141,12 @@ Id Requirement(Id id);
 // False while the setting's requirement is off: the menu shows it greyed and doesn't change it, and its
 // stored value is kept.
 bool Enabled(Id id);
+// The line saying which file of the mod an NYC1999 setting lacks, which greys it; NULL if it lacks none.
+const wchar_t* Missing(Id id);
+// HUD's CAR NAME AT BOTTOM and BRIEF BACKDROP, and the minimap's NYC1999 art.
+bool NycCarNameBottom();
+bool NycBriefBackdrop();
+bool NycMinimap();
 // Changing the language reloads the text table and lays the frontend's or the HUD's texts out again.
 void Change(Id id, s32 delta);
 

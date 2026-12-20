@@ -59,7 +59,7 @@ namespace PortSettings
 // No DAY-NIGHT CYCLE without SDL: its settings would stay greyed.
 const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 #if defined(GTA2_PORT_SDL)
-                            kBloodEffects, kWetBlood, kGibs, kGibsByCars,
+                            kBloodEffects,
 #endif
 #if defined(GTA2_UPDATE_CHECK)
                             kUpdateCheck,
@@ -74,7 +74,7 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 #if defined(GTA2_PORT_SDL)
 const Id kGraphicsSettings[] = {kPreset,
-                                kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kSunShadows, kSpriteSunShadows, kFireEffects, kGunEffects, kHeadlights,
+                                kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kFireEffects, kGunEffects, kHeadlights,
                                 kLightEffects, kBloom, kImageGroup, kTrueColour, kTextureFilter, kAntiAliasing};
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
@@ -104,14 +104,30 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume};
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
+// The NYC1999 pages: without SDL there is nothing of the mod to set, and no menu line leads to them.
+const Id kNycLookSettings[] = {kNycLook,
+                               kNycArtGroup, kNycHdTextures, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
+#if defined(GTA2_NYC_SUN_GLINT)
+                               kNycSunOnCars,
+#endif
+                               kNycCarLights, kNycSmoothWalking,
+                               kHudGroup, kNycMinimap, kNycCarNameBottom, kNycBriefBackdrop};
+const s32 kNumNycLookSettings = sizeof(kNycLookSettings) / sizeof(kNycLookSettings[0]);
+const Id kNycEffectsSettings[] = {kNycLightGroup, kNycDusk, kNycLampFalloff,
+#if defined(GTA2_NYC_LAMP_MIRROR)
+                                  kNycLampMirror,
+#endif
+                                  kSunShadows, kNycSunStrength, kNycSeason, kSpriteSunShadows,
+                                  kNycEffectsGroup, kGibs, kGibsByCars, kWetBlood};
+const s32 kNumNycEffectsSettings = sizeof(kNycEffectsSettings) / sizeof(kNycEffectsSettings[0]);
 
 namespace
 {
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD"};
-const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS"};
+const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
 {
@@ -758,6 +774,36 @@ const char* ScreenName(Id id)
             return "port_car_zoom";
         case kAspectRatio:
             return "port_aspect_ratio";
+        case kNycHdTextures:
+            return "gl_hires_textures";
+        case kNycGlowWindows:
+            return "gl_emissive";
+        case kNycWindowLight:
+            return "gl_emissive_lights";
+        case kNycCarGloss:
+            return "gl_sprite_specular";
+        case kNycDayReflections:
+            return "gl_day_reflections";
+        case kNycCarLights:
+            return "port_car_lights_ini";
+        case kNycSmoothWalking:
+            return "gl_ped_inbetweens";
+        case kNycLampFalloff:
+            return "gl_lamp_hemisphere";
+        case kNycSunStrength:
+            return "gl_sun_strength";
+        case kNycSeason:
+            return "gl_sun_day_of_year";
+        case kNycMinimap:
+            return "port_minimap_custom";
+        case kNycCarNameBottom:
+            return "hud_carname_bottom";
+        case kNycBriefBackdrop:
+            return "hud_brief_backdrop";
+        case kNycLampMirror:
+            return "gl_lamp_mirror";
+        case kNycSunOnCars:
+            return "gl_sun_glint";
         default:
             return "car_headlights";
     }
@@ -811,6 +857,15 @@ s32 ScreenDefault(Id id)
     {
         return 1;
     }
+    // As day_night.cpp's.
+    if (id == kNycSunStrength)
+    {
+        return 45;
+    }
+    if (id == kNycSeason)
+    {
+        return 266;
+    }
     return id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
 }
 
@@ -843,6 +898,204 @@ s32 Screen(Id id)
 }
 
 const s32 kMaxBloom = 5;
+
+// The mod's values, from data\nyc1999\profile.ini (scripts\apply_engine_profile.ps1 reads the same file): the registry
+// keys of [nyc1999] with the look's values, and those of [off] with the values that leave the game as without the mod.
+struct ProfileValue
+{
+    char mKey[32];
+    char mValue[32];
+    bool mText; // a string in quotes, else a number
+    bool mOn;   // of [nyc1999]
+};
+
+const std::vector<ProfileValue>& Profile()
+{
+    static std::vector<ProfileValue> sProfile;
+    static bool sRead;
+    if (sRead)
+    {
+        return sProfile;
+    }
+    sRead = true;
+    FILE* pFile = fopen("data\\nyc1999\\profile.ini", "rb");
+    if (!pFile)
+    {
+        return sProfile;
+    }
+    char line[128];
+    s32 section = -1;
+    while (fgets(line, sizeof(line), pFile))
+    {
+        ProfileValue value;
+        char rest[64];
+        if (line[0] == '[')
+        {
+            section = !strncmp(line, "[nyc1999]", 9) ? 1 : (!strncmp(line, "[off]", 5) ? 0 : -1);
+        }
+        else if (section >= 0 && line[0] != ';' && sscanf(line, " %31[a-z0-9_] = %63[^\r\n]", value.mKey, rest) == 2)
+        {
+            value.mOn = section == 1;
+            value.mText = rest[0] == '"';
+            if (sscanf(rest, value.mText ? "\"%31[^\"]" : "%31s", value.mValue) == 1)
+            {
+                sProfile.push_back(value);
+            }
+        }
+    }
+    fclose(pFile);
+    return sProfile;
+}
+
+// The [off] value of a key, what an unset one reads as; NULL if it has none.
+const char* ProfileOff(const char* pKey)
+{
+    for (const ProfileValue& value : Profile())
+    {
+        if (!value.mOn && !strcmp(value.mKey, pKey))
+        {
+            return value.mValue;
+        }
+    }
+    return NULL;
+}
+
+bool ProfileMatches(const ProfileValue& value)
+{
+    const char* pOff = ProfileOff(value.mKey);
+    if (value.mText)
+    {
+        BYTE text[64] = {};
+        strncpy(reinterpret_cast<char*>(text), pOff ? pOff : "", sizeof(text) - 1);
+        gRegistry.Get_Screen_String(value.mKey, text, sizeof(text));
+        return !strcmp(reinterpret_cast<const char*>(text), value.mValue);
+    }
+    // A setting of the menus reads as they show it, with its own default.
+    for (s32 id = 0; id < kCount; id++)
+    {
+        if (id != kNycLook && id != kNycDusk && !strcmp(ScreenName(static_cast<Id>(id)), value.mKey))
+        {
+            return Screen(static_cast<Id>(id)) == atoi(value.mValue);
+        }
+    }
+    return gRegistry.Get_Screen_Setting(value.mKey, pOff ? atoi(pOff) : 0) == atoi(value.mValue);
+}
+
+void ProfileWrite(const ProfileValue& value)
+{
+    if (!value.mText)
+    {
+        gRegistry.Set_Screen_Setting(value.mKey, atoi(value.mValue));
+        return;
+    }
+    HKEY hKey;
+    if (RegCreateKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\DMA Design Ltd\\GTA2\\Screen", 0, NULL, 0, KEY_ALL_ACCESS, NULL,
+                        &hKey, NULL) == ERROR_SUCCESS)
+    {
+        RegSetValueExA(hKey, value.mKey, 0, REG_SZ, reinterpret_cast<const BYTE*>(value.mValue),
+                       static_cast<DWORD>(strlen(value.mValue) + 1));
+        RegCloseKey(hKey);
+    }
+}
+
+// The keys NYC DUSK sets: the dusk's hours and the night's tint.
+bool DuskKey(const char* pKey)
+{
+    return !strncmp(pKey, "day_", 4);
+}
+
+enum NycState
+{
+    kNycOff,
+    kNycOn,
+    kNycCustom,
+};
+const wchar_t* const kNycStateNames[] = {L"OFF", L"ON", L"CUSTOM"};
+
+// Whether the registry has the profile's values of NYC1999 LOOK (all keys) or NYC DUSK (the dusk's).
+NycState CurrentNyc(Id id)
+{
+    for (s32 on = 1; on >= 0; on--)
+    {
+        s32 found = 0;
+        bool matches = true;
+        for (const ProfileValue& value : Profile())
+        {
+            if (value.mOn == (on != 0) && (id == kNycLook || DuskKey(value.mKey)))
+            {
+                found++;
+                matches = matches && ProfileMatches(value);
+            }
+        }
+        if (found && matches)
+        {
+            return on ? kNycOn : kNycOff;
+        }
+    }
+    return kNycCustom;
+}
+
+// Left of CUSTOM is OFF and right of it ON; the two are each other's next.
+void ChangeNyc(Id id, s32 delta)
+{
+    const NycState current = CurrentNyc(id);
+    const bool on = current == kNycCustom ? delta > 0 : current == kNycOff;
+    for (const ProfileValue& value : Profile())
+    {
+        if (value.mOn == on && (id == kNycLook || DuskKey(value.mKey)))
+        {
+            ProfileWrite(value);
+        }
+    }
+}
+
+// SUN STRENGTH's steps, and the day of the year SEASON sets for each month: September's is the game's default.
+const s32 kSunStrengthStep = 5;
+const s32 kSeasonDays[] = {15, 46, 74, 105, 135, 166, 196, 227, 266, 288, 319, 349};
+const wchar_t* const kMonths[] = {L"JANUARY", L"FEBRUARY", L"MARCH",     L"APRIL",   L"MAY",      L"JUNE",
+                                  L"JULY",    L"AUGUST",   L"SEPTEMBER", L"OCTOBER", L"NOVEMBER", L"DECEMBER"};
+
+s32 SunStrengthStep()
+{
+    return Clamp(Screen(kNycSunStrength), 0, 100) / kSunStrengthStep;
+}
+
+s32 SeasonMonth()
+{
+    const s32 day = Screen(kNycSeason);
+    s32 month = 0;
+    for (s32 i = 1; i < 12; i++)
+    {
+        if (abs(day - kSeasonDays[i]) < abs(day - kSeasonDays[month]))
+        {
+            month = i;
+        }
+    }
+    return month;
+}
+
+// A file of the mod is there, or one matching the pattern in the folder; looked up once, the menus ask every frame.
+bool HasFile(const char* pPath)
+{
+    FILE* pFile = fopen(pPath, "rb");
+    if (pFile)
+    {
+        fclose(pFile);
+    }
+    return pFile != NULL;
+}
+
+bool HasMatch(const char* pFolder, const char* pPattern)
+{
+#if defined(GTA2_PORT_SDL)
+    int count = 0;
+    char** ppFiles = SDL_GlobDirectory(pFolder, pPattern, 0, &count);
+    SDL_free(ppFiles);
+    return count > 0;
+#else
+    return false;
+#endif
+}
 
 // Steps of the camera zoom: 0 is the original's, each step closer magnifies by 9/8.
 const s32 kMinZoom = -5;
@@ -1422,13 +1675,102 @@ Id Requirement(Id id)
     {
         return kGibs;
     }
+    switch (id)
+    {
+        case kNycGlowWindows:
+        case kNycCarGloss:
+        case kNycSmoothWalking:
+            return kNycHdTextures;
+        case kNycWindowLight:
+            return kNycGlowWindows;
+        case kNycDayReflections:
+            return kNycCarGloss;
+        case kNycDusk:
+        case kNycSeason:
+            return kLighting;
+        case kNycSunStrength:
+            return kSunShadows;
+        case kNycMinimap:
+            return kMinimap;
+        default:
+            break;
+    }
     return id == kAimCamera || id == kStrafeAnimation || id == kCrosshair ? kControls : kCount;
 }
 
 bool Enabled(Id id)
 {
+    if (Missing(id))
+    {
+        return false;
+    }
     const Id requirement = Requirement(id);
+    // An NYC1999 setting's requirement may itself need another (GLOWING WINDOWS' HD TEXTURES).
+    if (id > kNycLook && id < kCount && requirement != kCount && !Enabled(requirement))
+    {
+        return false;
+    }
     return requirement == kCount || (requirement == kLighting ? DayNightCycle() : Screen(requirement) != 0);
+}
+
+const wchar_t* Missing(Id id)
+{
+    switch (id)
+    {
+        case kNycLook:
+        case kNycDusk:
+            return Profile().empty() ? L"NEEDS DATA\\NYC1999\\PROFILE.INI" : NULL;
+        case kNycHdTextures:
+        {
+            static const bool sHas = HasFile("data\\hires\\wil\\sprite_0000.png") || HasFile("data\\hires\\ste\\sprite_0000.png") ||
+                                     HasFile("data\\hires\\bil\\sprite_0000.png");
+            return sHas ? NULL : L"NEEDS THE HD PACK IN DATA\\HIRES";
+        }
+        case kNycGlowWindows:
+        {
+            static const bool sHas = HasMatch("data/hires/wil", "*_e.png") || HasMatch("data/hires/ste", "*_e.png") ||
+                                     HasMatch("data/hires/bil", "*_e.png");
+            return sHas ? NULL : L"NEEDS THE HD PACK'S GLOW PICTURES";
+        }
+        case kNycCarGloss:
+        {
+            static const bool sHas = HasMatch("data/hires/wil", "*_gloss.png") || HasMatch("data/hires/ste", "*_gloss.png") ||
+                                     HasMatch("data/hires/bil", "*_gloss.png");
+            return sHas ? NULL : L"NEEDS THE HD PACK'S GLOSS PICTURES";
+        }
+        case kNycDayReflections:
+        {
+            static const bool sHas = HasFile("data\\hires\\env\\day.png");
+            return sHas ? NULL : L"NEEDS DATA\\HIRES\\ENV\\DAY.PNG";
+        }
+        case kNycCarLights:
+        {
+            static const bool sHas = HasFile("data\\car_lights.ini");
+            return sHas ? NULL : L"NEEDS DATA\\CAR_LIGHTS.INI";
+        }
+        case kNycMinimap:
+        {
+            static const bool sHas = HasFile("data\\frontend\\minimap\\scanner_frame_1x.png");
+            return sHas ? NULL : L"NEEDS THE ART IN DATA\\FRONTEND\\MINIMAP";
+        }
+        default:
+            return NULL;
+    }
+}
+
+bool NycCarNameBottom()
+{
+    return Screen(kNycCarNameBottom) != 0;
+}
+
+bool NycBriefBackdrop()
+{
+    return Screen(kNycBriefBackdrop) != 0;
+}
+
+bool NycMinimap()
+{
+    return Screen(kNycMinimap) != 0;
 }
 
 bool DayNightCycle()
@@ -1636,6 +1978,36 @@ const wchar_t* Help(Id id)
             return L"A FAILED KILL FRENZY COMES BACK ON THE MAP";
         case kInfiniteLives:
             return L"YOU NEVER RUN OUT OF LIVES: NO GAME OVER";
+        case kNycLook:
+            return L"EVERY NYC1999 CHANGE ON THESE TWO PAGES AT ONCE";
+        case kNycHdTextures:
+            return L"HIGH RESOLUTION ART, WITH ITS SMOKE, BLOOD ON CARS AND SKID COLOURS";
+        case kNycGlowWindows:
+            return L"LIT WINDOWS AND SIGNS GLOW AFTER DARK";
+        case kNycWindowLight:
+            return L"GLOWING WINDOWS AND SIGNS LIGHT THE STREET AROUND THEM";
+        case kNycCarGloss:
+            return L"CAR PAINT AND GLASS SHINE, THE GLINT FOLLOWING THEIR CURVES";
+        case kNycDayReflections:
+            return L"THE SKY MIRRORED IN CAR PAINT BY DAY";
+        case kNycCarLights:
+            return L"HEADLIGHTS, BRAKE LIGHTS AND SIRENS SET FOR EACH CAR";
+        case kNycSmoothWalking:
+            return L"SMOOTHER WALKS, A POSE FOR EACH WEAPON AND STANDING ANIMATION";
+        case kNycDusk:
+            return L"THE CITY'S OWN DUSK HOURS AND A COOLER NIGHT";
+        case kNycLampFalloff:
+            return L"STREET LAMPS LIGHT DOWNWARD, NOT THE ROOFS ABOVE THEM";
+        case kNycSunStrength:
+            return L"HOW DARK THE SUN'S SHADOWS ARE, IN PERCENT";
+        case kNycSeason:
+            return L"THE MONTH THE SUN'S PATH IS TAKEN FROM";
+        case kNycMinimap:
+            return L"THE NYC1999 FRAME AND GLASS ON THE MINIMAP";
+        case kNycCarNameBottom:
+            return L"A CAR'S NAME SHOWS AT THE BOTTOM OF THE SCREEN";
+        case kNycBriefBackdrop:
+            return L"A DARK PANEL BEHIND THE MISSION TEXT";
         default:
             return NULL;
     }
@@ -1777,6 +2149,16 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMax = kMaxTouchOpacity / 10;
             *pValue = Clamp(Screen(id), kMinTouchOpacity, kMaxTouchOpacity) / 10;
             return true;
+        case kNycSunStrength:
+            *pMin = 0;
+            *pMax = 100 / kSunStrengthStep;
+            *pValue = SunStrengthStep();
+            return true;
+        case kNycSeason:
+            *pMin = 0;
+            *pMax = 11;
+            *pValue = SeasonMonth();
+            return true;
         case kDayLength:
             *pMin = kMinDayLength;
             *pMax = kMaxDayLength;
@@ -1883,6 +2265,16 @@ void Value(Id id, wchar_t* pOut)
             break;
         case kLighting:
             Format(pOut, kValueLength, L"%ls", Translate(kLightings[Clamp(Screen(id), 0, kNumLightings - 1)]));
+            break;
+        case kNycLook:
+        case kNycDusk:
+            Format(pOut, kValueLength, L"%ls", Translate(kNycStateNames[CurrentNyc(id)]));
+            break;
+        case kNycSunStrength:
+            swprintf(pOut, L"%d", SunStrengthStep() * kSunStrengthStep);
+            break;
+        case kNycSeason:
+            Format(pOut, kValueLength, L"%ls", Translate(kMonths[SeasonMonth()]));
             break;
         case kDayLength:
             Format(pOut, kValueLength, TranslatePlural(L"%d MIN", DayLength()), DayLength());
@@ -2184,6 +2576,19 @@ void Change(Id id, s32 delta)
             }
             break;
 #endif
+        case kNycLook:
+        case kNycDusk:
+            ChangeNyc(id, delta);
+            ApplyRenderOptions();
+            // NYC1999 LOOK sets LIGHTING too.
+            Init_FrameRateLightingAndExplodingScores();
+            break;
+        case kNycSunStrength:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(SunStrengthStep() + delta, 0, 100 / kSunStrengthStep) * kSunStrengthStep);
+            break;
+        case kNycSeason:
+            gRegistry.Set_Screen_Setting(ScreenName(id), kSeasonDays[Clamp(SeasonMonth() + delta, 0, 11)]);
+            break;
         case kZoom:
             SetZoom(Zoom() + delta);
             gRegistry.Set_Screen_Setting(ScreenName(id), sZoom);
