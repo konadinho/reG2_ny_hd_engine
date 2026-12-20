@@ -1132,8 +1132,15 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
         if (gDrawIdleImage >= 0)
         {
             altId = 100 + gDrawIdleImage;
-            // Images from 1000 up are the fidget series.
-            snprintf(suffix, sizeof(suffix), "_%c%d", gDrawIdleImage >= 1000 ? 'j' : 'i', gDrawIdleImage % 1000);
+            // Images from 2000 up are a weapon being drawn (100 per weapon type), from 1000 up the fidget series.
+            if (gDrawIdleImage >= 2000)
+            {
+                snprintf(suffix, sizeof(suffix), "_w%d_d%d", (gDrawIdleImage - 2000) / 100, gDrawIdleImage % 100);
+            }
+            else
+            {
+                snprintf(suffix, sizeof(suffix), "_%c%d", gDrawIdleImage >= 1000 ? 'j' : 'i', gDrawIdleImage % 1000);
+            }
             shift = -gDrawIdleShift;
             subFrame = 0;
         }
@@ -2650,6 +2657,40 @@ s32 port_GetHiresIdleCount(u16 trueSpriteIdx, bool bFidget)
     {
         char path[256];
         snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_%c%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, bFidget ? 'j' : 'i', count);
+        if (!HiresFileExists(path))
+        {
+            break;
+        }
+    }
+    sCounts[key] = count;
+    return count;
+}
+
+// The pictures of a ped taking out a weapon, sprite_NNNN_w<type>_d0.png, _d1.png, ... named after the sprite of its
+// first standing frame; 0 when there are none.
+s32 port_GetHiresDrawCount(u16 trueSpriteIdx, s32 weaponPlusOne)
+{
+    static std::map<u32, s32> sCounts;
+    if (!gHiresTextures || !gGameStyleCache || weaponPlusOne <= 0)
+    {
+        return 0;
+    }
+    auto it = gHiresBanks.find(gGameStyleCache);
+    if (it == gHiresBanks.end() || it->second.mStyle.empty())
+    {
+        return 0;
+    }
+    const u32 key = (((u32)(uintptr_t)gGameStyleCache << 12) ^ trueSpriteIdx) * 16u + (u32)weaponPlusOne;
+    auto found = sCounts.find(key);
+    if (found != sCounts.end())
+    {
+        return found->second;
+    }
+    s32 count = 0;
+    for (; count < 100; count++)
+    {
+        char path[256];
+        snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_w%d_d%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, weaponPlusOne - 1, count);
         if (!HiresFileExists(path))
         {
             break;

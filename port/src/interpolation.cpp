@@ -23,6 +23,7 @@
 s32 port_GetHiresSubFrameCount(u16 trueSpriteIdx);
 s32 port_GetHiresWeaponSubFrameCount(u16 trueSpriteIdx, s32 weaponPlusOne);
 s32 port_GetHiresIdleCount(u16 trueSpriteIdx, bool bFidget);
+s32 port_GetHiresDrawCount(u16 trueSpriteIdx, s32 weaponPlusOne);
 unsigned port_RegistryGeneration();
 #else
 static s32 port_GetHiresSubFrameCount(u16)
@@ -30,6 +31,10 @@ static s32 port_GetHiresSubFrameCount(u16)
     return 1;
 }
 static s32 port_GetHiresWeaponSubFrameCount(u16, s32)
+{
+    return 0;
+}
+static s32 port_GetHiresDrawCount(u16, s32)
 {
     return 0;
 }
@@ -133,11 +138,14 @@ struct PedAnimInfo
     s32 mWeapon;    // weapon type + 1 of the weapon in hand (not one that is thrown), 0 none
     bool mIdle;     // standing still with nothing else going on: the slow standing series plays
     s32 mIdleTicks; // logic steps it has been idle
+    s32 mDrawTicks; // logic steps since a weapon was taken out while idle, -1 when none is being drawn
 };
 PedAnimInfo sPedAnims[kNumSprites];
 // A standing series changes picture this often, in logic steps (30 a second): 2 is 15 pictures a second.
 const s32 kIdleTicksPerImage = 2;
 const s32 kStandShotAfterStand = 139 - 53;
+// A draw animation changes picture this often, in logic steps.
+const s32 kDrawTicksPerImage = 2;
 bool sInInterpApply;
 f32 sCurrentAlpha;
 unsigned sPedInbetweensGen;
@@ -1273,10 +1281,23 @@ void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon)
     }
 
     // Weapon-specific art and the slow standing series (drawn by PedDrawAlt).
+    const s32 prevWeapon = info.mInstanceId == pSprite->mInstanceId ? info.mWeapon : -1;
     info.mWeapon = (pPed && pPed->mSelectedWeapon && !bThrowWeapon) ? pPed->mSelectedWeapon->mWeaponType + 1 : 0;
     const bool idle = state == Char_Anim_state::Standing_2 && charState != Char_B4_state::Smoking_35 &&
         !(pPed && pPed->mBf21C.bAttacking == 1);
     info.mIdleTicks = (idle && info.mIdle && !stateChanged) ? info.mIdleTicks + 1 : 0;
+    if (idle && info.mWeapon > 0 && prevWeapon == 0)
+    {
+        info.mDrawTicks = 0;
+    }
+    else if (idle && info.mWeapon > 0 && info.mWeapon == prevWeapon && info.mDrawTicks >= 0 && info.mDrawTicks < 1000)
+    {
+        info.mDrawTicks++;
+    }
+    else
+    {
+        info.mDrawTicks = -1;
+    }
     info.mIdle = idle;
 
     info.mInstanceId = pSprite->mInstanceId;
@@ -1336,6 +1357,18 @@ bool PedDrawAlt(const Sprite* pSprite, u16 trueSpriteIdx, s32* pWeapon, s32* pId
         return false;
     }
     *pWeapon = info.mWeapon;
+    // A weapon taken out while standing is drawn over a few pictures, when there are any.
+    if (info.mIdle && info.mWeapon > 0 && info.mDrawTicks >= 0 && info.mFrame <= trueSpriteIdx)
+    {
+        const u16 first = static_cast<u16>(trueSpriteIdx - info.mFrame);
+        const s32 image = static_cast<s32>((static_cast<f32>(info.mDrawTicks) + sCurrentAlpha) / kDrawTicksPerImage);
+        if (image < port_GetHiresDrawCount(first, info.mWeapon))
+        {
+            *pIdleImage = 2000 + (info.mWeapon - 1) * 100 + image;
+            *pIdleShift = info.mFrame;
+            return true;
+        }
+    }
     // A ped standing with a weapon takes that weapon's standing-shot art (rel 139, its standing frames start at rel 53),
     // when there is any: the game itself has no armed standing frames.
     if (info.mIdle && info.mWeapon > 0 && info.mFrame <= trueSpriteIdx)
