@@ -22,6 +22,11 @@ const f64 kPoolSeconds = 800 / 30.0; // its particle's 800 ticks
 // Wet for the first kWetSeconds, then drying until the pool goes; a pool the port did not see is half dry.
 const f64 kWetSeconds = 4.0;
 const f32 kUnknown = 0.4f;
+// A tyre track is dry by the time its marks start to thin out (blood_effects.cpp's kMarkSeconds).
+const f64 kTrackSeconds = 20.0;
+// Frames 1..3 of the medium skid objects, the ones with a wet mask (scripts/build_wet_blood.py): the port's red tracks
+// use them, and so do the game's own skids of other colours, which must stay matte.
+const s32 kFirstSkidFrame = 1, kLastSkidFrame = 3;
 
 struct Pool
 {
@@ -62,7 +67,22 @@ void Pool(Fix16 x, Fix16 y)
 void Begin(const Sprite* pSprite)
 {
 #if defined(GTA2_PORT_SDL)
-    if (pSprite->mSpriteTypeEnum != sprite_types_enum::code_obj2_8 || !gObjectDefinitions || !PortSettings::WetBlood())
+    if (!gObjectDefinitions || !PortSettings::WetBlood())
+    {
+        return;
+    }
+    if (pSprite->mSpriteTypeEnum == sprite_types_enum::code_obj1_4)
+    {
+        // The game's own skid marks share the tracks' frames, so their wet mask: none of it shows.
+        const s32 skid = pSprite->mTypeSpriteIdx -
+            gObjectDefinitions->GetObjectDefinition(objects::medium_red_skid_121)->mBaseSpriteIdx;
+        if (skid >= kFirstSkidFrame && skid <= kLastSkidFrame)
+        {
+            port_SetWetScale(0.0f);
+        }
+        return;
+    }
+    if (pSprite->mSpriteTypeEnum != sprite_types_enum::code_obj2_8)
     {
         return;
     }
@@ -102,5 +122,10 @@ void Set(float wetness)
         port_SetWetScale(wetness);
     }
 #endif
+}
+
+void Track(f64 age)
+{
+    Set(1.0f - Smooth(static_cast<f32>((age - kWetSeconds) / (kTrackSeconds - kWetSeconds))));
 }
 } // namespace PortWetBlood

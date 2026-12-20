@@ -854,8 +854,8 @@ void DrawGround()
             verts[i + 4].y = wy;
             verts[i + 4].z = z;
         }
-        // WET BLOOD: a fresh track shines (its frames, dryer one by one, carry the drying).
-        PortWetBlood::Set(1.0f);
+        // WET BLOOD: a fresh track shines and dries with its age; its frames' masks are weaker one by one.
+        PortWetBlood::Track(age);
         pgbh_DrawQuad(gLightingDrawFlag | 0x2180u, pTexture, verts, 255);
     }
 
