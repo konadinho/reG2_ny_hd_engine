@@ -1305,7 +1305,7 @@ static s32 IdleImage(const PedAnimInfo& info, s32 count, s32 fidgetCount)
         h ^= h >> 15;
         h *= 3266489917u;
         h ^= h >> 13;
-        const bool fidget = round > 0 && h % 3u == 0;
+        const bool fidget = round > 0 && h % 6u == 0;
         const s32 length = fidget ? fidgetCount : count;
         if (step < length)
         {
