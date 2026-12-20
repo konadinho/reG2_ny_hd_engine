@@ -265,7 +265,7 @@ s32 gDrawSubFrame = 0;
 // and a standing ped plays a slow series sprite_NNNN_i<k>.png named after its first standing frame.
 s32 gDrawWeapon = 0;
 s32 gDrawIdleImage = -1;
-s32 gDrawIdleShift = 0; // how many sprites after the series' own the standing frame being drawn is
+s32 gDrawIdleShift = 0; // how many sprites after the one the alternate art is named after the drawn sprite is
 // Set while Resolve loads an alternate set: the file name suffix and sprite shift every loader below puts in a name.
 char gAltSuffix[16] = "";
 s32 gAltShift = 0;
@@ -1014,7 +1014,7 @@ static void HiresGrow(STexture* pTexture, s32 hdW, s32 hdH, f32* pGrow)
         listIt = sLists.insert(std::make_pair(style, ids)).first;
     }
     const HiresSpriteMeta& meta = bankIt->second.mSprites[spIt->second];
-    if (listIt->second.count(meta.mIdx) && meta.mW && meta.mH)
+    if (listIt->second.count(meta.mIdx + gAltShift) && meta.mW && meta.mH) // the id the art is named after
     {
         pGrow[0] = (f32)hdW / (4.0f * meta.mW);
         pGrow[1] = (f32)hdH / (4.0f * meta.mH);
@@ -1135,7 +1135,10 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
         }
         else
         {
-            altId = gDrawWeapon;
+            // A shift borrows another sprite's weapon art (an armed ped standing still).
+            shift = -gDrawIdleShift;
+            altId = gDrawWeapon + (shift ? 1000 : 0);
+            subFrame = shift ? 0 : subFrame;
             snprintf(suffix, sizeof(suffix), "_w%d", gDrawWeapon - 1);
         }
         if (TexData* pAlt = AltData(pTexture, pData, altId, suffix, shift))

@@ -137,6 +137,7 @@ struct PedAnimInfo
 PedAnimInfo sPedAnims[kNumSprites];
 // A standing series changes picture this often, in logic steps (30 a second): 2 is 15 pictures a second.
 const s32 kIdleTicksPerImage = 2;
+const s32 kStandShotAfterStand = 139 - 53;
 bool sInInterpApply;
 f32 sCurrentAlpha;
 unsigned sPedInbetweensGen;
@@ -1335,6 +1336,17 @@ bool PedDrawAlt(const Sprite* pSprite, u16 trueSpriteIdx, s32* pWeapon, s32* pId
         return false;
     }
     *pWeapon = info.mWeapon;
+    // A ped standing with a weapon takes that weapon's standing-shot art (rel 139, its standing frames start at rel 53),
+    // when there is any: the game itself has no armed standing frames.
+    if (info.mIdle && info.mWeapon > 0 && info.mFrame <= trueSpriteIdx)
+    {
+        const u16 pose = static_cast<u16>(trueSpriteIdx - info.mFrame + kStandShotAfterStand);
+        if (port_GetHiresWeaponSubFrameCount(pose, info.mWeapon) > 0)
+        {
+            *pIdleShift = info.mFrame - kStandShotAfterStand;
+            return true;
+        }
+    }
     if (info.mIdle && info.mFrame <= trueSpriteIdx)
     {
         const u16 first = static_cast<u16>(trueSpriteIdx - info.mFrame);
