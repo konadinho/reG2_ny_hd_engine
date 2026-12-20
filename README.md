@@ -34,7 +34,7 @@ Downtown with every NYC 1999 setting on. Captured from the game, at 1080p.
 ## What this fork adds
 
 Everything is a setting in the game's registry file (`gta2_registry.ini`). **A new profile, or an older one the first time this build opens it, gets all of them on**
-(HD GROUND stays off), and the dusk window and night tint of the mod's look set. A setting the profile already holds is
+(HD GROUND stays on the new tile set), and the dusk window and night tint of the mod's look set. A setting the profile already holds is
 never changed, and one you switch off stays off. With all of them off the game runs as upstream reG2 does. Two extra
 options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause menus, switch them on and off live.
 
@@ -64,28 +64,30 @@ The changes are in `port/` (renderer, lighting, day and night, settings and menu
 ## Install
 
 > [!NOTE]
-> The ready-to-play build is in a **private** repository for now, because it contains the game's data. The links
-> below will point to a public place soon. You need access to the repository to use them.
+> The mod lives in [konadinho/g2re_ny_hd_mod](https://github.com/konadinho/g2re_ny_hd_mod) (branch `mod_main`). That
+> repository is private for now and will be public soon; until then you need access to it.
 
-**The easy way (Windows 10 or later, 64-bit):**
+The mod's repository has the art, the scripts and the full install guide (Windows 10 or later, 64-bit). In short:
 
-1. Get the build: `git clone https://github.com/konadinho/ny_hd_full.git`, or open that page and use
-   Code > Download ZIP, then unzip it. Keep the path short and free of special characters.
-2. Run `play.bat`. It starts `reg2.exe` with the game folder set to the unzipped folder.
-3. Everything starts on: open **NYC1999 LOOK** and **NYC1999 EFFECTS** in OPTIONS to switch parts off.
+1. **Get the game and the mod.** Follow *Install GTA2 (freeware) and reG2* in the
+   [mod's README](https://github.com/konadinho/g2re_ny_hd_mod/blob/mod_main/README.md): download the free GTA2
+   release (with its checksum), clone the mod (`git clone -b mod_main https://github.com/konadinho/g2re_ny_hd_mod.git`,
+   Git LFS needed) and fill the game folder with `scripts\sync.py --target full`.
+2. **Get this engine.** Build it (see [Build](#build) below, or the mod's *Build the patched engine*) and unzip the
+   result over the stock reG2 folder, or into `tools\reg2-fork\reG2-windows-x64`.
+3. **Start it** with `GTA2_DIR` set to the game folder, e.g. `$env:GTA2_DIR = "C:\gta_2_nyc_1999\game\reg2-data"`
+   and then `reg2.exe`.
+4. Everything starts on. Open **NYC1999 LOOK** and **NYC1999 EFFECTS** in OPTIONS to switch parts off.
 
 **Tips**
 
 - The first start may take longer than the next ones.
-- Saves and settings stay in the folder (`gta2_registry.ini`, `player\`), so you can keep several copies side by side.
-- To update a clone: `git pull`. If you changed settings in the game, run `git stash` before and `git stash pop` after.
+- Saves and settings stay in the game folder (`gta2_registry.ini`, `player\`).
 - If it runs slowly, turn off, in this order: SUN SHADOWS, SHADOWS FOLLOW SUN, WINDOW LIGHT, DAY REFLECTIONS.
   The **NYC1999 LOOK** entry at the top of the first page sets everything at once.
+- Nothing shows the mod's art? Check NYC1999 ART is on, and that `data\nyc1999` exists in the game folder.
 - A pad, mouse and keyboard all work, as in reG2.
-- Nothing shows the mod's art? Check NYC1999 ART is on, and that `data\nyc1999` exists.
-- macOS and Linux: build the engine from source (below). The mod's data folder is the same.
-
-**Building it yourself:** see [Build](#build), then copy the mod's `data\nyc1999` next to the game's data.
+- macOS and Linux: build the engine from source. The mod's data folder is the same.
 
 ## Build
 
