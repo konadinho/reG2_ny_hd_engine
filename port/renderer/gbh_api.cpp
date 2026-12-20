@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -66,6 +67,7 @@ struct TexData
     bool mSubHires[2][kMaxSubFrames - 1];
     // Quad growth (width, height) of an oversize HD sprite, per variant and sub-frame (0 = base).
     f32 mGrow[2][kMaxSubFrames][2];
+    TexData* mAltOf; // an alternate weapon or standing set: the texture data it stands in for
 };
 
 struct ImageEntry
@@ -259,6 +261,14 @@ bool gWetBlood = false;
 bool gDayEnvAttempted = false;
 bool gPedInbetweens = false;
 s32 gDrawSubFrame = 0;
+// Alternate HD art of the ped being drawn (port_SetDrawAlt): its weapon (type + 1, 0 none) picks sprite_NNNN_w<type>.png,
+// and a standing ped plays a slow series sprite_NNNN_i<k>.png named after its first standing frame.
+s32 gDrawWeapon = 0;
+s32 gDrawIdleImage = -1;
+s32 gDrawIdleShift = 0; // how many sprites after the series' own the standing frame being drawn is
+// Set while Resolve loads an alternate set: the file name suffix and sprite shift every loader below puts in a name.
+char gAltSuffix[16] = "";
+s32 gAltShift = 0;
 struct HiresSpriteMeta
 {
     const u8* mData;
@@ -388,13 +398,13 @@ bool TryApplyHiresPedZones(const std::string& style, const HiresSpriteMeta& meta
     if (subFrame > 0)
     {
         char subZonePath[256];
-        snprintf(subZonePath, sizeof(subZonePath), "data/hires/%s/sprite_%04u_s%d_zones.png", style.c_str(), (unsigned)meta.mIdx, subFrame);
+        snprintf(subZonePath, sizeof(subZonePath), "data/hires/%s/sprite_%04u%s_s%d_zones.png", style.c_str(), (unsigned)(meta.mIdx + gAltShift), gAltSuffix, subFrame);
         loaded = LoadPngRgba(subZonePath, &zoneMap, &zw, &zh);
     }
     if (!loaded)
     {
         char zonePath[256];
-        snprintf(zonePath, sizeof(zonePath), "data/hires/%s/sprite_%04u_zones.png", style.c_str(), (unsigned)meta.mIdx);
+        snprintf(zonePath, sizeof(zonePath), "data/hires/%s/sprite_%04u%s_zones.png", style.c_str(), (unsigned)(meta.mIdx + gAltShift), gAltSuffix);
         loaded = LoadPngRgba(zonePath, &zoneMap, &zw, &zh);
     }
     if (!loaded || zw != hdW || zh != hdH)
@@ -582,13 +592,13 @@ void ApplyHiresRemapTint(const std::string& style, const HiresSpriteMeta& meta, 
     if (subFrame > 0)
     {
         char subPaintPath[256];
-        snprintf(subPaintPath, sizeof(subPaintPath), "data/hires/%s/sprite_%04u_s%d_paint.png", style.c_str(), (unsigned)meta.mIdx, subFrame);
+        snprintf(subPaintPath, sizeof(subPaintPath), "data/hires/%s/sprite_%04u%s_s%d_paint.png", style.c_str(), (unsigned)(meta.mIdx + gAltShift), gAltSuffix, subFrame);
         loadedPaint = LoadPngRgba(subPaintPath, &paintMask, &pw, &ph);
     }
     if (!loadedPaint)
     {
         char paintPath[256];
-        snprintf(paintPath, sizeof(paintPath), "data/hires/%s/sprite_%04u_paint.png", style.c_str(), (unsigned)meta.mIdx);
+        snprintf(paintPath, sizeof(paintPath), "data/hires/%s/sprite_%04u%s_paint.png", style.c_str(), (unsigned)(meta.mIdx + gAltShift), gAltSuffix);
         loadedPaint = LoadPngRgba(paintPath, &paintMask, &pw, &ph);
     }
     if (!loadedPaint || pw != hdW || ph != hdH)
@@ -942,11 +952,11 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                 char stem[256];
                 if (subFrame > 0)
                 {
-                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u_s%d", bank.mStyle.c_str(), (unsigned)meta.mIdx, subFrame);
+                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u%s_s%d", bank.mStyle.c_str(), (unsigned)(meta.mIdx + gAltShift), gAltSuffix, subFrame);
                 }
                 else
                 {
-                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u", bank.mStyle.c_str(), (unsigned)meta.mIdx);
+                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u%s", bank.mStyle.c_str(), (unsigned)(meta.mIdx + gAltShift), gAltSuffix);
                 }
                 std::string spath = std::string(stem) + ".png";
                 if (!LoadPngRgba(spath.c_str(), &outPixels, pW, pH))
@@ -1011,6 +1021,89 @@ static void HiresGrow(STexture* pTexture, s32 hdW, s32 hdH, f32* pGrow)
     }
 }
 
+// Alternate sets of one ped sprite: a texture of its own per (texture, set), made the first time a ped is drawn with
+// it, and none when the set has no file (the ped then keeps the normal art). A set is a weapon (id 1..) or one image
+// of the standing series (id 100 + k).
+static std::map<std::pair<u16, s32>, TexData*> gAltData;
+
+struct AltScope
+{
+    void Set(const char* pSuffix, s32 shift)
+    {
+        snprintf(gAltSuffix, sizeof(gAltSuffix), "%s", pSuffix);
+        gAltShift = shift;
+    }
+    ~AltScope()
+    {
+        gAltSuffix[0] = 0;
+        gAltShift = 0;
+    }
+};
+
+static bool HiresSpriteIndex(STexture* pTexture, std::string* pStyle, u32* pIdx)
+{
+    if (!gGameStyleCache || !pTexture->field_14_original_pixel_data_ptr)
+    {
+        return false;
+    }
+    auto bankIt = gHiresBanks.find(gGameStyleCache);
+    if (bankIt == gHiresBanks.end() || bankIt->second.mStyle.empty())
+    {
+        return false;
+    }
+    auto spIt = bankIt->second.mSpriteByPtr.find(pTexture->field_14_original_pixel_data_ptr);
+    if (spIt == bankIt->second.mSpriteByPtr.end())
+    {
+        return false;
+    }
+    *pStyle = bankIt->second.mStyle;
+    *pIdx = bankIt->second.mSprites[spIt->second].mIdx;
+    return true;
+}
+
+static TexData* AltData(STexture* pTexture, TexData* pBase, s32 altId, const char* pSuffix, s32 shift)
+{
+    const std::pair<u16, s32> key(pTexture->field_0_id, altId);
+    auto it = gAltData.find(key);
+    if (it != gAltData.end() && it->second && it->second->mAltOf != pBase)
+    {
+        it = gAltData.end(); // the id was reused by another texture
+    }
+    if (it == gAltData.end())
+    {
+        TexData* pAlt = 0;
+        std::string style;
+        u32 idx = 0;
+        char path[256];
+        if (HiresSpriteIndex(pTexture, &style, &idx))
+        {
+            snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u%s.png", style.c_str(), (unsigned)(idx + shift), pSuffix);
+            if (HiresFileExists(path))
+            {
+                pAlt = new TexData();
+                pAlt->mDirty[kOpaque] = pAlt->mDirty[kAlpha] = true;
+                pAlt->mPalId = -2; // so the first use copies the base's
+                pAlt->mAltOf = pBase;
+            }
+        }
+        it = gAltData.insert(std::make_pair(key, pAlt)).first;
+    }
+    TexData* pAlt = it->second;
+    if (pAlt && pAlt->mPalId != pBase->mPalId)
+    {
+        pAlt->mPalId = pBase->mPalId; // another remap: load again
+        pAlt->mDirty[kOpaque] = pAlt->mDirty[kAlpha] = true;
+        for (s32 v = 0; v < 2; v++)
+        {
+            for (s32 s = 0; s < kMaxSubFrames - 1; s++)
+            {
+                pAlt->mSubDirty[v][s] = true;
+            }
+        }
+    }
+    return pAlt;
+}
+
 RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHires = 0, f32* pGrow = 0)
 {
     TexData* pData = Data(pTexture);
@@ -1026,6 +1119,29 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
     if (subFrame < 0 || subFrame >= kMaxSubFrames || !gHiresTextures || !gPedInbetweens)
     {
         subFrame = 0;
+    }
+    AltScope altScope;
+    if (gHiresTextures && !pData->mImage && (gDrawIdleImage >= 0 || gDrawWeapon > 0))
+    {
+        char suffix[16];
+        s32 altId = 0, shift = 0;
+        if (gDrawIdleImage >= 0)
+        {
+            altId = 100 + gDrawIdleImage;
+            snprintf(suffix, sizeof(suffix), "_i%d", gDrawIdleImage);
+            shift = -gDrawIdleShift;
+            subFrame = 0;
+        }
+        else
+        {
+            altId = gDrawWeapon;
+            snprintf(suffix, sizeof(suffix), "_w%d", gDrawWeapon - 1);
+        }
+        if (TexData* pAlt = AltData(pTexture, pData, altId, suffix, shift))
+        {
+            pData = pAlt;
+            altScope.Set(suffix, shift);
+        }
     }
     if (pData->mEpoch != gTextureEpoch)
     {
@@ -2326,6 +2442,33 @@ GBH_EXPORT void GTA2_CC gbh_FreeTexture(STexture* pTexture)
         }
         delete pData;
     }
+    for (auto it = gAltData.begin(); it != gAltData.end();)
+    {
+        if (it->first.first != pTexture->field_0_id)
+        {
+            ++it;
+            continue;
+        }
+        if (TexData* pAlt = it->second)
+        {
+            for (int v = 0; v < 2; v++)
+            {
+                if (gRenderer && pAlt->mTex[v])
+                {
+                    gRenderer->FreeTexture(pAlt->mTex[v]);
+                }
+                for (s32 s = 0; s < kMaxSubFrames - 1; s++)
+                {
+                    if (gRenderer && pAlt->mSubTex[v][s])
+                    {
+                        gRenderer->FreeTexture(pAlt->mSubTex[v][s]);
+                    }
+                }
+            }
+            delete pAlt;
+        }
+        it = gAltData.erase(it);
+    }
     free(pTexture);
 }
 
@@ -2455,6 +2598,86 @@ void port_SetWetScale(f32 wetness)
 void port_SetDrawSubFrame(s32 subIdx)
 {
     gDrawSubFrame = (subIdx > 0 && subIdx < kMaxSubFrames) ? subIdx : 0;
+}
+
+void port_SetDrawAlt(s32 weaponPlusOne, s32 idleImage, s32 idleShift)
+{
+    gDrawWeapon = weaponPlusOne > 0 ? weaponPlusOne : 0;
+    gDrawIdleImage = idleImage >= 0 ? idleImage : -1;
+    gDrawIdleShift = idleShift;
+}
+
+// The frames of a ped's slow standing series, sprite_NNNN_i0.png, _i1.png, ... named after the sprite of its first
+// standing frame; 0 when there is none.
+s32 port_GetHiresIdleCount(u16 trueSpriteIdx)
+{
+    static std::map<u32, s32> sCounts;
+    if (!gHiresTextures || !gGameStyleCache)
+    {
+        return 0;
+    }
+    auto it = gHiresBanks.find(gGameStyleCache);
+    if (it == gHiresBanks.end() || it->second.mStyle.empty())
+    {
+        return 0;
+    }
+    const u32 key = ((u32)(uintptr_t)gGameStyleCache << 12) ^ trueSpriteIdx;
+    auto found = sCounts.find(key);
+    if (found != sCounts.end())
+    {
+        return found->second;
+    }
+    s32 count = 0;
+    for (; count < 256; count++)
+    {
+        char path[256];
+        snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_i%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, count);
+        if (!HiresFileExists(path))
+        {
+            break;
+        }
+    }
+    sCounts[key] = count;
+    return count;
+}
+
+// How many sub-frames a ped's weapon set of a sprite has (sprite_NNNN_w<type>_s1.png ...); 0 when it has no such set.
+s32 port_GetHiresWeaponSubFrameCount(u16 trueSpriteIdx, s32 weaponPlusOne)
+{
+    static std::map<u32, s32> sCounts;
+    if (!gHiresTextures || !gGameStyleCache || weaponPlusOne <= 0)
+    {
+        return 0;
+    }
+    auto it = gHiresBanks.find(gGameStyleCache);
+    if (it == gHiresBanks.end() || it->second.mStyle.empty())
+    {
+        return 0;
+    }
+    const u32 key = (((u32)(uintptr_t)gGameStyleCache << 12) ^ trueSpriteIdx) * 16u + (u32)weaponPlusOne;
+    auto found = sCounts.find(key);
+    if (found != sCounts.end())
+    {
+        return found->second;
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_w%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, weaponPlusOne - 1);
+    s32 count = 0;
+    if (HiresFileExists(path))
+    {
+        count = 1;
+        for (s32 k = 1; k < kMaxSubFrames; k++)
+        {
+            snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u_w%d_s%d.png", it->second.mStyle.c_str(), (unsigned)trueSpriteIdx, weaponPlusOne - 1, k);
+            if (!HiresFileExists(path))
+            {
+                break;
+            }
+            count++;
+        }
+    }
+    sCounts[key] = count;
+    return count;
 }
 
 bool port_HasHiresSprite(u16 trueSpriteIdx)

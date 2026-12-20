@@ -43,6 +43,7 @@
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #if defined(GTA2_PORT_SDL)
 void port_SetDrawSubFrame(s32 subIdx);
+void port_SetDrawAlt(s32 weaponPlusOne, s32 idleImage, s32 idleShift);
 void port_SetCarMaskInfo(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
 bool port_NeedsCarMaskOverlay(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool clear_mask);
 void port_SetCarMaskOverlay(u16 mask_idx, const u8* pOverlay256, u16 w, u16 h);
@@ -1320,6 +1321,14 @@ void Sprite::Draw()
         ? PortInterp::PedDrawSubFrame(this, sprite_idx)
         : 0;
     port_SetDrawSubFrame(portSubFrame);
+    {
+        s32 portWeapon = 0, portIdleImage = -1, portIdleShift = 0;
+        if (mSpriteTypeEnum == sprite_types_enum::ped_3 && mZoom == 0)
+        {
+            PortInterp::PedDrawAlt(this, sprite_idx, &portWeapon, &portIdleImage, &portIdleShift);
+        }
+        port_SetDrawAlt(portWeapon, portIdleImage, portIdleShift);
+    }
 #endif
     if (Sprite::CastsShadow()
 #if defined(GTA2_PORT)
@@ -1378,6 +1387,7 @@ void Sprite::Draw()
     PortWetBlood::End();
 #if defined(GTA2_PORT_SDL)
     port_SetDrawSubFrame(0);
+    port_SetDrawAlt(0, -1, 0);
 #endif
     PortHeatHaze::HeatSprite(NULL);
     // Port: BLOOD EFFECTS, on the car's paint, under its lights; a ped's bloody footprints.

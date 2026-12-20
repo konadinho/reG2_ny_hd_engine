@@ -55,4 +55,6 @@ void TakeCounts(u32* pMoved, u32* pJumped, u32* pSnapped);
 // P13: Record per-ped animation progress at the end of Char::UpdateAnimState and select HD sub-frame at draw.
 void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon);
 s32 PedDrawSubFrame(const Sprite* pSprite, u16 trueSpriteIdx);
+// The weapon-specific set and the standing series image to draw this ped sprite with; false when it has none.
+bool PedDrawAlt(const Sprite* pSprite, u16 trueSpriteIdx, s32* pWeapon, s32* pIdleImage, s32* pIdleShift);
 } // namespace PortInterp

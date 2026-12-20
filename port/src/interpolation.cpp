@@ -8,6 +8,7 @@
 #include "char.hpp"
 #include "char_anim_state_more.hpp"
 #include "Ped.hpp"
+#include "Weapon.hpp"
 #include "Player.hpp"
 #include "registry.hpp"
 #include "sprite.hpp"
@@ -20,11 +21,21 @@
 
 #if defined(GTA2_PORT_SDL)
 s32 port_GetHiresSubFrameCount(u16 trueSpriteIdx);
+s32 port_GetHiresWeaponSubFrameCount(u16 trueSpriteIdx, s32 weaponPlusOne);
+s32 port_GetHiresIdleCount(u16 trueSpriteIdx);
 unsigned port_RegistryGeneration();
 #else
 static s32 port_GetHiresSubFrameCount(u16)
 {
     return 1;
+}
+static s32 port_GetHiresWeaponSubFrameCount(u16, s32)
+{
+    return 0;
+}
+static s32 port_GetHiresIdleCount(u16)
+{
+    return 0;
 }
 static unsigned port_RegistryGeneration()
 {
@@ -119,8 +130,13 @@ struct PedAnimInfo
     s16 mSpriteId;
     s16 mNextId;
     bool mStateChanged;
+    s32 mWeapon;    // weapon type + 1 of the weapon in hand (not one that is thrown), 0 none
+    bool mIdle;     // standing still with nothing else going on: the slow standing series plays
+    s32 mIdleTicks; // logic steps it has been idle
 };
 PedAnimInfo sPedAnims[kNumSprites];
+// A standing series changes picture this often, in logic steps (30 a second): 2 is 15 pictures a second.
+const s32 kIdleTicksPerImage = 2;
 bool sInInterpApply;
 f32 sCurrentAlpha;
 unsigned sPedInbetweensGen;
@@ -1255,6 +1271,13 @@ void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon)
             break;
     }
 
+    // Weapon-specific art and the slow standing series (drawn by PedDrawAlt).
+    info.mWeapon = (pPed && pPed->mSelectedWeapon && !bThrowWeapon) ? pPed->mSelectedWeapon->mWeaponType + 1 : 0;
+    const bool idle = state == Char_Anim_state::Standing_2 && charState != Char_B4_state::Smoking_35 &&
+        !(pPed && pPed->mBf21C.bAttacking == 1);
+    info.mIdleTicks = (idle && info.mIdle && !stateChanged) ? info.mIdleTicks + 1 : 0;
+    info.mIdle = idle;
+
     info.mInstanceId = pSprite->mInstanceId;
     info.mState = state;
     info.mCharState = charState;
@@ -1264,6 +1287,39 @@ void RecordPedAnim(const Char* pChar, s32 baseId, s16 curId, bool bThrowWeapon)
     info.mSpriteId = curId;
     info.mNextId = static_cast<s16>(nextId);
     info.mStateChanged = stateChanged;
+}
+
+bool PedDrawAlt(const Sprite* pSprite, u16 trueSpriteIdx, s32* pWeapon, s32* pIdleImage, s32* pIdleShift)
+{
+    *pWeapon = 0;
+    *pIdleImage = -1;
+    *pIdleShift = 0;
+    if (!PedInbetweensEnabled() || !sInInterpApply || !pSprite || !gSpritePool)
+    {
+        return false;
+    }
+    const s32 idx = static_cast<s32>(pSprite - gSpritePool->mPool.mPool);
+    if (idx < 0 || idx >= kNumSprites)
+    {
+        return false;
+    }
+    const PedAnimInfo& info = sPedAnims[idx];
+    if (info.mInstanceId != pSprite->mInstanceId || info.mSpriteId != pSprite->mTypeSpriteIdx)
+    {
+        return false;
+    }
+    *pWeapon = info.mWeapon;
+    if (info.mIdle && info.mFrame <= trueSpriteIdx)
+    {
+        const u16 first = static_cast<u16>(trueSpriteIdx - info.mFrame);
+        const s32 count = port_GetHiresIdleCount(first);
+        if (count > 0)
+        {
+            *pIdleImage = static_cast<s32>((static_cast<f32>(info.mIdleTicks) + sCurrentAlpha) / kIdleTicksPerImage) % count;
+            *pIdleShift = info.mFrame;
+        }
+    }
+    return true;
 }
 
 s32 PedDrawSubFrame(const Sprite* pSprite, u16 trueSpriteIdx)
@@ -1283,7 +1339,15 @@ s32 PedDrawSubFrame(const Sprite* pSprite, u16 trueSpriteIdx)
     {
         return 0;
     }
-    const s32 count = port_GetHiresSubFrameCount(trueSpriteIdx);
+    s32 count = port_GetHiresSubFrameCount(trueSpriteIdx);
+    if (info.mWeapon > 0)
+    {
+        const s32 weaponCount = port_GetHiresWeaponSubFrameCount(trueSpriteIdx, info.mWeapon);
+        if (weaponCount > 0)
+        {
+            count = weaponCount; // the weapon's own set has its own in-betweens
+        }
+    }
     if (count <= 1)
     {
         return 0;
