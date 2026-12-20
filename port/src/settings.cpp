@@ -35,6 +35,7 @@ bool port_GameRunning();
 void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighting, int textureFilter, int msaa, bool softShadows);
 void port_SetLampHemisphere(bool enabled);
 void port_SetHiresTextures(bool enabled);
+void port_SetHiresGroundSet(bool previous);
 void port_SetEmissive(bool enabled);
 void port_SetSpriteSpecular(bool enabled);
 void port_SetDayReflections(bool enabled);
@@ -106,7 +107,7 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
 // The NYC1999 pages: without SDL there is nothing of the mod to set, and no menu line leads to them.
 const Id kNycLookSettings[] = {kNycLook,
-                               kNycArtGroup, kNycArt, kNycHdTextures, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
+                               kNycArtGroup, kNycArt, kNycHdTextures, kNycGroundSet, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
 #if defined(GTA2_NYC_SUN_GLINT)
                                kNycSunOnCars,
 #endif
@@ -126,7 +127,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"HD GROUND"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
@@ -430,6 +431,12 @@ const Translation kTranslations[] = {
     {L"AMBIENT OCCLUSION", NULL, "r2_193", {L"OCCLUSION AMBIANTE", L"UMGEBUNGSVERDECKUNG", L"OCCLUSIONE AMBIENTALE", L"OCLUSIÓN AMBIENTAL"}},
     {L"FIRE EFFECTS", NULL, "r2_194", {L"EFFETS DE FEU", L"FEUEREFFEKTE", L"EFFETTI DEL FUOCO", L"EFECTOS DE FUEGO"}},
     {L"GUN EFFECTS", NULL, "r2_340", {L"EFFETS DES ARMES", L"WAFFENEFFEKTE", L"EFFETTI DELLE ARMI", L"EFECTOS DE ARMAS"}},
+    {L"HD GROUND", NULL, "r2_344", {L"SOL HD", L"HD-BODEN", L"SUOLO HD", L"SUELO HD"}},
+    {L"NEW", NULL, "r2_345", {L"NOUVEAU", L"NEU", L"NUOVO", L"NUEVO"}},
+    {L"PREVIOUS", NULL, "r2_346", {L"PRECEDENT", L"VORHER", L"PRECEDENTE", L"ANTERIOR"}},
+    {L"ROADS, PAVEMENTS AND ROOFS: THE NEW TILES OR THE PREVIOUS ONES", NULL, "r2_347",
+     {L"ROUTES, TROTTOIRS ET TOITS : LES NOUVELLES DALLES OU LES PRECEDENTES", L"STRASSEN, GEHWEGE UND DAECHER: NEUE ODER VORHERIGE KACHELN",
+      L"STRADE, MARCIAPIEDI E TETTI: LE PIASTRELLE NUOVE O LE PRECEDENTI", L"CALLES, ACERAS Y TEJADOS: LAS BALDOSAS NUEVAS O LAS ANTERIORES"}},
     {L"BLOOD EFFECTS", NULL, "r2_343", {L"EFFETS DE SANG", L"BLUTEFFEKTE", L"EFFETTI DEL SANGUE", L"EFECTOS DE SANGRE"}},
     {L"SUN SHADOWS", NULL, NULL, {L"OMBRES DU SOLEIL", L"SONNENSCHATTEN", L"OMBRE DEL SOLE", L"SOMBRAS DEL SOL"}},
     {L"SHADOWS FOLLOW SUN", NULL, NULL, {L"OMBRES SUIVENT LE SOLEIL", L"SCHATTEN FOLGEN DER SONNE", L"OMBRE SEGUONO IL SOLE", L"SOMBRAS SIGUEN AL SOL"}},
@@ -806,6 +813,8 @@ const char* ScreenName(Id id)
             return "gl_sun_glint";
         case kNycArt:
             return "mod_nyc1999_art";
+        case kNycGroundSet:
+            return "gl_hires_ground_set";
         default:
             return "car_headlights";
     }
@@ -1679,6 +1688,7 @@ Id Requirement(Id id)
     }
     switch (id)
     {
+        case kNycGroundSet:
         case kNycGlowWindows:
         case kNycCarGloss:
         case kNycSmoothWalking:
@@ -1732,6 +1742,11 @@ const wchar_t* Missing(Id id)
             static const bool sHas = HasFile("data\\hires\\wil\\sprite_0000.png") || HasFile("data\\hires\\ste\\sprite_0000.png") ||
                                      HasFile("data\\hires\\bil\\sprite_0000.png");
             return sHas ? NULL : L"NEEDS THE HD PACK IN DATA\\HIRES";
+        }
+        case kNycGroundSet:
+        {
+            static const bool sHas = HasMatch("data/hires_prev/wil", "tile_*.png");
+            return sHas ? NULL : L"NEEDS THE PREVIOUS TILES IN DATA\\HIRES_PREV";
         }
         case kNycGlowWindows:
         {
@@ -1996,6 +2011,8 @@ const wchar_t* Help(Id id)
             return L"THE MOD'S CITY, CARS AND TEXT. APPLIES ON THE NEXT LEVEL, TITLE SCREENS AFTER A RESTART";
         case kNycHdTextures:
             return L"HIGH RESOLUTION ART, WITH ITS SMOKE, BLOOD ON CARS AND SKID COLOURS";
+        case kNycGroundSet:
+            return L"ROADS, PAVEMENTS AND ROOFS: THE NEW TILES OR THE PREVIOUS ONES";
         case kNycGlowWindows:
             return L"LIT WINDOWS AND SIGNS GLOW AFTER DARK";
         case kNycWindowLight:
@@ -2195,6 +2212,7 @@ void ApplyRenderOptions()
                           kTextureFilterValues[TextureFilterIndex()], kMsaaValues[MsaaIndex()], Screen(kShadows) != 0);
     port_SetLampHemisphere(gRegistry.Get_Screen_Setting("gl_lamp_hemisphere", 0) != 0);
     port_SetHiresTextures(gRegistry.Get_Screen_Setting("gl_hires_textures", 0) != 0);
+    port_SetHiresGroundSet(gRegistry.Get_Screen_Setting("gl_hires_ground_set", 0) != 0);
     port_SetEmissive(gRegistry.Get_Screen_Setting("gl_emissive", 0) != 0);
     port_SetSpriteSpecular(gRegistry.Get_Screen_Setting("gl_sprite_specular", 0) != 0);
     port_SetDayReflections(gRegistry.Get_Screen_Setting("gl_day_reflections", 0) != 0);
@@ -2316,6 +2334,9 @@ void Value(Id id, wchar_t* pOut)
             break;
         case kMinimapSkin:
             Format(pOut, kValueLength, L"%ls", Translate(kMinimapSkins[MinimapSkin()]));
+            break;
+        case kNycGroundSet:
+            Format(pOut, kValueLength, L"%ls", Translate(Screen(id) ? L"PREVIOUS" : L"NEW"));
             break;
         case kTouchControls:
             Format(pOut, kValueLength, L"%ls", Translate(kTouchModes[TouchControls()]));

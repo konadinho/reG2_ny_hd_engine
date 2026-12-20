@@ -254,6 +254,7 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
 
 // HD texture pack state (gl_hires_textures): supports multiple live style caches (e.g. game wil.sty + pause fstyle.sty).
 bool gHiresTextures = false;
+bool gPreviousGround = false;
 bool gEmissive = false;
 bool gSpriteSpecular = false;
 bool gDayReflections = false;
@@ -812,7 +813,10 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                 char stem[256];
                 snprintf(stem, sizeof(stem), "data/hires/%s/tile_%04u", bank.mStyle.c_str(), tileIdx);
                 std::string path = std::string(stem) + ".png";
-                if (LoadPngRgba(path.c_str(), &outPixels, pW, pH))
+                // HD GROUND set to PREVIOUS: its tiles lie in data/hires_prev, only those that differ.
+                const bool previous = gPreviousGround &&
+                                      LoadPngRgba(("data/hires_prev/" + bank.mStyle + path.substr(path.rfind('/'))).c_str(), &outPixels, pW, pH);
+                if (previous || LoadPngRgba(path.c_str(), &outPixels, pW, pH))
                 {
                     if (pSidecarStem)
                     {
@@ -2573,6 +2577,15 @@ void port_SetHiresTextures(bool enabled)
         {
             std::fill(kv.second.mSubFrameCounts.begin(), kv.second.mSubFrameCounts.end(), 0xFF);
         }
+        gTextureEpoch++;
+    }
+}
+
+void port_SetHiresGroundSet(bool previous)
+{
+    if (gPreviousGround != previous)
+    {
+        gPreviousGround = previous;
         gTextureEpoch++;
     }
 }

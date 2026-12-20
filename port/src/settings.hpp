@@ -86,6 +86,7 @@ enum Id
     kNycLampMirror, // not built yet: in no page without GTA2_NYC_LAMP_MIRROR
     kNycSunOnCars,  // not built yet: in no page without GTA2_NYC_SUN_GLINT
     kNycArt,        // the mod's files in data\nyc1999 (compat/src/crt.cpp)
+    kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
