@@ -981,7 +981,7 @@ void DrawGround()
                     verts[i].u = ru;
                     verts[i].v = rv;
                 }
-                PortWetBlood::Set(keep / 12.0f);
+                PortWetBlood::Track(age);
                 pgbh_DrawQuad(gLightingDrawFlag | 0x2180u, pRed, verts, 255);
             }
         }
@@ -1042,7 +1042,7 @@ void DrawGround()
                     verts[i].u = ux + 0.5f;
                     verts[i].v = uy + 0.5f;
                 }
-                PortWetBlood::Set(keep / 8.0f);
+                PortWetBlood::Track(age);
                 pgbh_DrawQuad(gLightingDrawFlag | 0x80u, pPoolTexture, verts, 255);
             }
         }

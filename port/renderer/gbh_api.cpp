@@ -2611,12 +2611,13 @@ void port_SetPedInbetweens(bool enabled)
     }
 }
 
-// WET BLOOD (port/src/wet_blood.cpp): the draws that follow are blood at that wetness, 0..1; below 0 for none.
-void port_SetWetScale(f32 wetness)
+// WET BLOOD (port/src/wet_blood.cpp): the draws that follow are blood at that wetness, 0..1 (below 0 for none),
+// and that dry, 0..1 (below 0 for a matte draw that is no blood).
+void port_SetWetScale(f32 wetness, f32 dryness)
 {
     if (gRenderer)
     {
-        gRenderer->SetWet(wetness);
+        gRenderer->SetWet(wetness, dryness);
     }
 }
 

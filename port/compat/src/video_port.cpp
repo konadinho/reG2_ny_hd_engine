@@ -71,6 +71,7 @@ static bool sEmissive = false;
 static bool sSpriteSpecular = false;
 static bool sDayReflections = false;
 static bool sWetBlood = false;
+static float sWetLook = 1.0f;
 
 void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighting, int textureFilter, int msaa, bool softShadows)
 {
@@ -79,6 +80,7 @@ void port_SetRenderOptions(bool trueColour, int bloomTenths, bool perPixelLighti
     sGameOptions.mSpriteSpecular = sSpriteSpecular;
     sGameOptions.mDayReflections = sDayReflections;
     sGameOptions.mWetBlood = sWetBlood;
+    sGameOptions.mWetLook = sWetLook;
     sGameOptions.mTrueColour = trueColour;
     sGameOptions.mBloom = bloomTenths / 10.0f;
     sGameOptions.mPerPixelLighting = perPixelLighting;
@@ -136,10 +138,12 @@ void port_SetDayReflections(bool enabled)
     }
 }
 
-void port_SetWetBlood(bool enabled)
+void port_SetWetBlood(bool enabled, float look)
 {
     sWetBlood = enabled;
+    sWetLook = look;
     sGameOptions.mWetBlood = enabled;
+    sGameOptions.mWetLook = look;
     sHasGameOptions = true;
     if (sVidSystem)
     {

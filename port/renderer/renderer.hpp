@@ -40,6 +40,7 @@ struct RenderOptions
     bool mSpriteSpecular = false;   // per-sprite gloss masks on unit 8 + specular & sky sheen (P6)
     bool mDayReflections = false;   // daytime equirectangular car reflections via _n.png + env/day.png (P14)
     bool mWetBlood = false;         // wet blood pools: sprite_NNNN_wet.png and _wet_n.png stand in for _gloss.png and _n.png (P18)
+    f32 mWetLook = 1.0f;            // WET LOOK: how strong wet blood's sheen is, 1 at the setting's 25 (P18b)
     u32 mGeneration = 0;            // bumped on every change
     bool Mipmaps() const { return mTextureFilter == 1 || mTextureFilter == 2; }
 };
@@ -120,9 +121,9 @@ class IRenderer
     // multiplied by in full shade. Draws with world positions (RVertex::ao above 0) take the shade.
     virtual void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth) { (void)pCells, (void)width, (void)height, (void)depth; }
     virtual void SetSun(const f32* pDir, f32 share, const f32* pShade) { (void)pDir, (void)share, (void)pShade; }
-    // WET BLOOD (P18): the draws that follow are wet blood, their gloss times wetness 0..1 and their highlights capped;
-    // below 0 for none (the default: every other draw is as before).
-    virtual void SetWet(f32 wetness) { (void)wetness; }
+    // WET BLOOD (P18): the draws that follow are wet blood, their sheen times wetness 0..1 and their colour
+    // dried by dryness 0..1 (below 0: no blood, only matte); wetness below 0 for none (the default: every other draw is as before).
+    virtual void SetWet(f32 wetness, f32 dryness) { (void)wetness, (void)dryness; }
 
     // Stats exposed through gbh_GetGlobals.
     virtual u32 GetDrawCallCount() const = 0;

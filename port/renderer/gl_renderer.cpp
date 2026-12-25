@@ -176,6 +176,8 @@ const char* kSceneFS =
     "uniform sampler2D uGloss;\n"
     "uniform int uHasGloss;\n"
     "uniform float uWet;\n"
+    "uniform float uBloodDry;\n" // 0 fresh, 1 at the end of the blood's stay, below 0 not blood
+    "uniform float uWetLook;\n"  // WET LOOK, 1 at its 25
     "uniform sampler2D uNormal;\n"
     "uniform int uHasNormal;\n"
     "uniform sampler2D uDayEnv;\n"
@@ -231,9 +233,9 @@ const char* kSceneFS =
     "            vec3 L = -d * inversesqrt(len2);\n"
     "            vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));\n"
     "            float ndh = max(dot(gLightN, H), 0.0);\n"
-    "            float shininess = mix(8.0, 26.0, smoothstep(0.45, 0.96, gGloss.r));\n"
+    "            float shininess = uWet >= 0.0 ? 5.0 : mix(8.0, 26.0, smoothstep(0.45, 0.96, gGloss.r));\n"
     "            float spec = pow(ndh, shininess);\n"
-    "            gSpec += uLightCol[i].rgb * (spec * (0.30 + 0.95 * w_l) * gGloss.r * 1.15);\n"
+    "            gSpec += uLightCol[i].rgb * (spec * (uWet >= 0.0 ? w_l : (0.30 + 0.95 * w_l) * gGloss.r * 1.15));\n"
     "        }\n"
     "    }\n"
     "}\n"
@@ -410,6 +412,15 @@ const char* kSceneFS =
     "    }\n"
     "#else\n"
     "    vec4 t = uUseTex != 0 ? SmoothSample(uv) : vec4(1.0);\n"
+    // WET BLOOD (P18b): the highlights painted into the HD art go, or it reads as plastic (more of them stay on fresh
+    // blood the higher WET LOOK is), and it dries from the game's red to a dark brown red.
+    "    if (uBloodDry >= 0.0)\n"
+    "    {\n"
+    "        if (t.a < 0.004) discard;\n"
+    "        float shine = max(min(t.g, t.b) - 0.10 * t.r, 0.0);\n"
+    "        t.rgb = max(t.rgb - shine * (0.95 - uWet * min(uWetLook * 0.2, 0.8)), 0.0);\n"
+    "        t.rgb = mix(t.rgb, vec3(t.r) * vec3(0.52, 0.15, 0.09), uBloodDry);\n"
+    "    }\n"
     "    vec3 gNorm = vec3(0.0, 0.0, 1.0);\n"
     "    if (uHasGloss != 0)\n"
     "    {\n"
@@ -459,10 +470,25 @@ const char* kSceneFS =
     "        oColor.rgb = min(oColor.rgb + emissive, vec3(1.0));\n"
     "    }\n"
     "    float dayShare = clamp(1.0 - uNight, 0.0, 1.0);\n"
-    "    bool dayReflActive = (uDayReflections != 0 && uHasDayEnv != 0 && uHasNormal != 0 && uAdditive == 0 && dayShare > 0.001);\n"
+    "    bool dayReflActive = (uDayReflections != 0 && uHasDayEnv != 0 && uHasNormal != 0 && uWet < 0.0 && uAdditive == 0 && dayShare > 0.001);\n"
     "    vec3 specGlow = vec3(0.0);\n"
-    "    float gWetRaw = 0.0;\n"
-    "    if (uSpriteSpecular != 0 && uHasGloss != 0 && gGloss.r > 0.01)\n"
+    // WET BLOOD (P18b): a dull, wide sheen on fresh blood only, no more than about 8 % of a light's colour at WET LOOK 25
+    // (a satin lift under the sun), with no sky in it and no bloom.
+    "    if (uWet >= 0.0)\n"
+    "    {\n"
+    "        float fresh = clamp(gGloss.r / 0.12, 0.0, 1.0) * uWetLook * t.a;\n"
+    "        if (fresh > 0.0)\n"
+    "        {\n"
+    "            vec3 sheen = min(gSpec, vec3(1.0)) * 0.08;\n"
+    "            if (uSun > 0.0)\n"
+    "            {\n"
+    "                float ndh = max(dot(gNorm, normalize(uSunDir + vec3(0.0, 0.0, 1.0))), 0.0);\n"
+    "                sheen += mix(vec3(1.0, 0.78, 0.56), vec3(1.0, 0.957, 0.878), smoothstep(0.21, 0.70, uSunDir.z)) * (pow(ndh, 5.0) * 0.05 * sunVis * dayShare);\n"
+    "            }\n"
+    "            oColor.rgb = min(oColor.rgb + sheen * fresh, vec3(1.0));\n"
+    "        }\n"
+    "    }\n"
+    "    else if (uSpriteSpecular != 0 && uHasGloss != 0 && gGloss.r > 0.01)\n"
     "    {\n"
     "        float fresnel = pow(1.0 - clamp(gNorm.z, 0.0, 1.0), 1.35);\n"
     "        float skyGrad = clamp(0.42 + 0.58 * (-gNorm.y * 0.65 + gNorm.x * 0.35), 0.0, 1.0);\n"
@@ -470,8 +496,6 @@ const char* kSceneFS =
     "        float nightTintShare = dayReflActive ? (1.0 - dayShare) : 1.0;\n"
     "        vec3 skyTint = (uAmbient / 255.0) * gGloss.r * (0.04 + 0.38 * fresnel * skyGrad + 0.24 * glassMask * skyGrad) * t.a * nightTintShare;\n"
     "        specGlow = gSpec * t.a;\n"
-    // A lamp over a pool never clips: blood is dark, and a highlight stays a highlight.
-    "        if (uWet >= 0.0) { vec3 raw = gSpec * t.a * 2.6 * uWet * uWet; specGlow = 0.80 * (1.0 - exp(-raw / 0.80)); gWetRaw = max(raw.r, max(raw.g, raw.b)); }\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
     "    }\n"
     "    if (dayReflActive)\n"
@@ -496,25 +520,12 @@ const char* kSceneFS =
     "            float glass = smoothstep(0.58, 0.95, glossW);\n"
     "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * dayShare * nCov, 0.0, 0.72);\n"
     "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * dayShare * nCov * t.a;\n"
-    // WET BLOOD: dark blood takes little of the sky's colour, or it goes pink; it shows wet as a bright rim where the
-    // pool's surface curves (the meniscus in its normal mask), a little over the middle.
-    "            if (uWet >= 0.0) { mixW *= 0.3; sheenStr *= 0.5; }\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
     "            float headroom = max(0.95 - basePeak, 0.0);\n"
     "            vec3 mixed = mix(oColor.rgb, envCol, mixW);\n"
     "            vec3 sheen = min(envCol * sheenStr, vec3(headroom * 0.75));\n"
     "            vec3 cap = max(oColor.rgb, vec3(0.95));\n"
     "            oColor.rgb = min(mixed + sheen, cap);\n"
-    "            if (uWet >= 0.0)\n"
-    "            {\n"
-    "                float rim = 0.10 + 2.2 * (1.0 - worldN.z);\n"
-    "                oColor.rgb = min(oColor.rgb + envCol * (glossW * rim * dayShare * nCov * t.a * 0.55), max(oColor.rgb, vec3(0.90)));\n"
-    "                vec3 H = normalize(uSunDir + vec3(0.0, 0.0, 1.0));\n"
-    "                float ndh = max(dot(worldN, H), 0.0);\n"
-    "                float glint = min(pow(ndh, 24.0) * 2.6 + pow(ndh, 4.0) * 0.12, 1.4) * (1.0 + 0.9 * (1.0 - smoothstep(0.30, 0.85, uSunDir.z)));\n"
-    "                vec3 warm = mix(vec3(1.0, 0.62, 0.32), vec3(1.0, 0.96, 0.88), smoothstep(0.30, 0.85, uSunDir.z));\n"
-    "                oColor.rgb = min(oColor.rgb + warm * (glint * sunVis * min(uSun, 1.0) * dayShare * glossW * nCov * t.a), vec3(0.97));\n"
-    "            }\n"
     "        }\n"
     "    }\n"
     "    oShadow = vec4(0.0, 0.0, 0.0, oColor.a);\n"
@@ -525,8 +536,6 @@ const char* kSceneFS =
     "        oShadow.a = max(oColor.r, max(oColor.g, oColor.b));\n"
     "        oColor.a = 0.0;\n"
     "    }\n"
-    // GTA2_SUN_DEBUG=3: a wet draw's raw night highlight, magenta where the 0.8 cap takes over.
-    "    if (uSunDebug == 3 && uWet >= 0.0) oColor.rgb = (gWetRaw > 0.8 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, gWetRaw * 1.25, 0.3)) * t.a;\n"
     "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55 + specGlow * 0.45, oColor.a);\n"
     "#endif\n"
     "}\n";
@@ -933,6 +942,8 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         sp.mHasEmissive = gl.glGetUniformLocation(sp.mId, "uHasEmissive");
         sp.mHasGloss = gl.glGetUniformLocation(sp.mId, "uHasGloss");
         sp.mWet = gl.glGetUniformLocation(sp.mId, "uWet");
+        sp.mBloodDry = gl.glGetUniformLocation(sp.mId, "uBloodDry");
+        sp.mWetLook = gl.glGetUniformLocation(sp.mId, "uWetLook");
         sp.mHasNormal = gl.glGetUniformLocation(sp.mId, "uHasNormal");
         sp.mHasDayEnv = gl.glGetUniformLocation(sp.mId, "uHasDayEnv");
         sp.mNight = gl.glGetUniformLocation(sp.mId, "uNight");
@@ -2266,9 +2277,10 @@ void GLRenderer::SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth
     mSunTop = top;
 }
 
-void GLRenderer::SetWet(f32 wetness)
+void GLRenderer::SetWet(f32 wetness, f32 dryness)
 {
-    mWet = wetness < 0.0f ? -1 : static_cast<s32>(fminf(wetness, 1.0f) * 32.0f + 0.5f);
+    mWet = wetness < 0.0f ? -1 : 4 * static_cast<s32>(fminf(wetness, 1.0f) * 8.0f + 0.5f) +
+                                    (dryness < 0.0f ? 0 : 64 * (1 + static_cast<s32>(fminf(dryness, 1.0f) * 8.0f + 0.5f)));
     mWetDraws += wetness >= 0.0f ? 1 : 0;
 }
 
@@ -2343,6 +2355,7 @@ void GLRenderer::ApplyState(u32 state, int smooth)
         gl.glUniform1f(sp.mNight, mNight);
         gl.glUniform1i(sp.mDayReflections, mOptions.mDayReflections ? 1 : 0);
         gl.glUniform1i(sp.mSpriteSpecular, mOptions.mSpriteSpecular ? 1 : 0);
+        gl.glUniform1f(sp.mWetLook, mOptions.mWetLook);
         const bool sun = mSunVolume && mSunShare > 0.0f;
         gl.glUniform1f(sp.mSun, sun ? mSunShare : 0.0f);
         if (sun)
@@ -2474,6 +2487,11 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
 // with DAY REFLECTIONS; all 0 with the options off, so draws then split as upstream's.
 void GLRenderer::Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const
 {
+    // Dry blood (SetWet) has no sheen: without masks its shapes and ages share draws.
+    if (mWet >= 0 && !(mWet & 63))
+    {
+        pTex = NULL;
+    }
     pIds[0] = pTex && mOptions.mEmissive ? pTex->mEmissiveId : 0;
     pIds[1] = pTex && (mOptions.mSpriteSpecular || mOptions.mDayReflections) ? pTex->mGlossId : 0;
     pIds[2] = pTex && mOptions.mDayReflections ? pTex->mNormalId : 0;
@@ -2561,7 +2579,8 @@ void GLRenderer::Flush()
             if (d.mWet != sp.mWetSet)
             {
                 sp.mWetSet = d.mWet;
-                gl.glUniform1f(sp.mWet, d.mWet < 0 ? -1.0f : d.mWet / 32.0f);
+                gl.glUniform1f(sp.mWet, d.mWet < 0 ? -1.0f : (d.mWet & 63) / 32.0f);
+                gl.glUniform1f(sp.mBloodDry, d.mWet < 0 ? -1.0f : ((d.mWet >> 6) - 1) / 8.0f);
             }
             static const s32 kSidecarUnits[3] = {kEmissiveUnit, kGlossUnit, kNormalUnit};
             for (int k = 0; k < 3; k++)

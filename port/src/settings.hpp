@@ -89,6 +89,7 @@ enum Id
     kBloodSkids,    // tyres carry blood, and slides through it paint the road (blood_effects.hpp)
     kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
     kGoreLevel,     // how much more blood than the game's, 0 to 3 (gore.hpp)
+    kWetLook,       // how strong WET BLOOD's sheen is, 0 to 100
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,

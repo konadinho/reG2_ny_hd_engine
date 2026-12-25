@@ -397,12 +397,12 @@ Look LookOf(s32 shape)
     return look;
 }
 
-void DrawMark(const Look& look, u32 flags, Vert* pVerts, u32 alpha)
+void DrawMark(const Look& look, u32 flags, Vert* pVerts, u32 alpha, u32 colour = 0xFFFFFF)
 {
     const f32 u0 = look.mArt >= 0 ? 0.0f : 0.3f;
     for (s32 i = 0; i < 4; i++)
     {
-        pVerts[i].diff = alpha << 24 | 0xFFFFFFu;
+        pVerts[i].diff = alpha << 24 | colour;
         pVerts[i].u = i == 1 || i == 2 ? look.mU : u0;
         pVerts[i].v = i >= 2 ? look.mV : u0;
     }
@@ -423,7 +423,8 @@ f32 Left(f64 age)
 }
 
 // A rectangle on the ground: its length (sprite y) along the angle.
-void DrawFlat(const View& view, const Look& look, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32 alpha)
+void DrawFlat(const View& view, const Look& look, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32 alpha,
+              u32 colour = 0xFFFFFF)
 {
     const f32 rz = static_cast<s32>(z * 64.0f + 0.5f) / 64.0f;
     const f32 rhw = Rhw(view, rz);
@@ -438,36 +439,39 @@ void DrawFlat(const View& view, const Look& look, f32 x, f32 y, f32 z, f32 angle
         const f32 lx = (i == 1 || i == 2 ? 0.5f : -0.5f) * width, ly = (i >= 2 ? 0.5f : -0.5f) * length;
         GroundVert(view, rhw, x + ly * ax - lx * ay, y + ly * ay + lx * ax, rz, &verts[i]);
     }
-    DrawMark(look, gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * alpha));
+    DrawMark(look, gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * alpha), colour);
 }
 
-void DrawRing(const View& view, const Ring& ring, s32 layer, f64 now)
+void DrawRings(const View& view, s32 layer, f64 now)
 {
-    // A shape at a time: the renderer draws a run of quads of one texture at once.
+    // A shape at a time, oldest first: marks of one texture and one age share a draw.
+    const Mark* pShown[kNumDropShapes][kMaxDrops + kMaxSplatter];
+    s32 count[kNumDropShapes] = {};
+    const Ring* const pRings[] = {&sDrops, &sSplatter};
+    for (const Ring* pRing : pRings)
+    {
+        for (s32 i = 0; i < pRing->mMax; i++)
+        {
+            const Mark& m = pRing->mpMarks[(pRing->mNext + i) % pRing->mMax];
+            if (m.mBorn > 0.0 && Layer(m.mZ) == layer && Left(now - m.mBorn) > 0.0f)
+            {
+                pShown[m.mShape][count[m.mShape]++] = &m;
+            }
+        }
+    }
     for (s32 shape = 0; shape < kNumDropShapes; shape++)
     {
-        bool looked = false;
-        Look look;
-        for (s32 i = 0; i < ring.mMax; i++)
+        if (!count[shape])
         {
-            const Mark& m = ring.mpMarks[i];
-            if (m.mBorn <= 0.0 || m.mShape != shape || Layer(m.mZ) != layer)
-            {
-                continue;
-            }
+            continue;
+        }
+        const Look look = LookOf(shape);
+        for (s32 i = 0; i < count[shape]; i++)
+        {
+            const Mark& m = *pShown[shape][i];
             const f64 age = now - m.mBorn;
-            const f32 left = Left(age);
-            if (left <= 0.0f)
-            {
-                continue;
-            }
-            if (!looked)
-            {
-                look = LookOf(shape);
-                looked = true;
-            }
-            PortWetBlood::Track(age);
-            DrawFlat(view, look, m.mX, m.mY, m.mZ, m.mAngle, m.mLength, m.mWidth, left);
+            const u32 colour = PortWetBlood::Mark(age);
+            DrawFlat(view, look, m.mX, m.mY, m.mZ, m.mAngle, m.mLength, m.mWidth, Left(age), colour);
         }
     }
 }
@@ -847,8 +851,7 @@ void DrawGround()
     }
     const f64 now = Now();
     const View view = CameraView(gViewCamera);
-    DrawRing(view, sDrops, layer, now);
-    DrawRing(view, sSplatter, layer, now);
+    DrawRings(view, layer, now);
     Look look;
     bool looked = false;
     for (s32 i = 0; i < kMaxBodies; i++)
@@ -866,7 +869,7 @@ void DrawGround()
         }
         const f32 size = b.mSize * (1.0f - 0.7f * expf(-static_cast<f32>(age) / b.mSpread));
         const f32 left = Unit(static_cast<f32>((kPoolSeconds - age) / kPoolFade));
-        PortWetBlood::Track(age);
+        PortWetBlood::Body(age);
         DrawFlat(view, look, b.mX, b.mY, b.mZ, b.mAngle, size, size, left);
     }
     PortWetBlood::End();
@@ -903,8 +906,8 @@ void DrawWalls(s32 x, s32 y, s32 z)
             const f32 wy = m.mFace == kTop ? y : m.mFace == kBottom ? y + 1.0f : y + along;
             GroundVert(view, Rhw(view, up), wx, wy, up, &verts[k]);
         }
-        PortWetBlood::Track(now - m.mBorn);
-        DrawMark(LookOf(m.mShape), gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * left));
+        const u32 colour = PortWetBlood::Mark(now - m.mBorn);
+        DrawMark(LookOf(m.mShape), gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * left), colour);
         PortWetBlood::End();
     }
 }

@@ -1,6 +1,6 @@
-// WET BLOOD: a fresh pool of blood (ParticleManager::SpawnBlood) shines, wet, and dries over its 800 ticks. The shine
-// is the gloss mask of the pool's frame (sprite_NNNN_wet.png, from scripts/build_wet_blood.py) times a wetness the port
-// sets for the draw from the pool's age. Purely visual: no game random numbers, nothing the simulation reads.
+// WET BLOOD: a fresh pool of blood (ParticleManager::SpawnBlood) has a dull sheen that goes within seconds, and its colour
+// darkens over its 800 ticks. The sheen is the gloss mask of the pool's frame (sprite_NNNN_wet.png, from
+// scripts/build_wet_blood.py) times a wetness the port sets for the draw from the pool's age, times WET LOOK. Purely visual: no game random numbers, nothing the simulation reads.
 #pragma once
 
 #include "Fix16.hpp"
@@ -18,8 +18,11 @@ void Pool(Fix16 x, Fix16 y);
 void Begin(const Sprite* pSprite);
 // After the quad: back to no wet draw.
 void End();
-// For the other blood the port draws (BLOOD EFFECTS: tracks, prints, stains): the draw's wetness, 0 to 1.
-void Set(float wetness);
-// The same for a mark of a tyre track laid age seconds ago.
+// For the blood the port draws (BLOOD EFFECTS, GORE LEVEL), before its quads: a mark laid age seconds ago.
 void Track(double age);
+// The same for a mark of GORE LEVEL's: the colour its vertices take is returned, darker as it dries, so that marks of
+// different ages share draws. White with WET BLOOD off.
+u32 Mark(double age);
+// The same for a pool under a body.
+void Body(double age);
 } // namespace PortWetBlood

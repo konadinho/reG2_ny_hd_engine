@@ -129,7 +129,7 @@ class GLRenderer : public IRenderer
     void SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength);
     void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
     void SetSun(const f32* pDir, f32 share, const f32* pShade);
-    void SetWet(f32 wetness);
+    void SetWet(f32 wetness, f32 dryness);
     void DrawHaze(const RHazeParams& params);
     void AddHeat(const RVertex* pVerts, s32 count, RTexture* pTex, f32 level);
 
@@ -216,7 +216,7 @@ class GLRenderer : public IRenderer
         // nyc1999: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
         GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
-        GLint mWet; // WET BLOOD (P18)
+        GLint mWet, mBloodDry, mWetLook; // WET BLOOD (P18)
         // The uniforms as last set, valid while mEpoch is the renderer's: a program keeps them while others draw.
         u32 mEpoch;
         u32 mState;
@@ -328,7 +328,7 @@ class GLRenderer : public IRenderer
         // them starts a new draw, as textures that share an array may have different ones.
         GLuint mSidecar[3];
         s32 mSidecarLevels[3];
-        // WET BLOOD (SetWet): the draw's wetness in 32nds, -1 for none; a change starts a new draw.
+        // WET BLOOD (SetWet): the draw's wetness in 32nds (steps of 4) and 64 times (its dryness in 8ths + 1), -1 for none; a change starts a new draw.
         s32 mWet;
     };
     // The sidecars of pTex that the options use, into a draw's mSidecar and mSidecarLevels.
