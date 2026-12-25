@@ -14,6 +14,7 @@
 #include "debug.hpp"
 #include "rng.hpp"
 #if defined(GTA2_PORT)
+#include "../port/src/gore.hpp"
 #include "../port/src/net_hooks.hpp" // gPortBlastHurts, gPortBlastDebris
 #include "../port/src/rand/particle.hpp" // the particles' draws, on their own stream in a network game (port/docs/netcode.md)
 #endif
@@ -477,6 +478,10 @@ void Explosion::ApplyBlastDamage(u16 timerVal)
                     ang = Fix16::atan2_fixed(dy, dx);
 
                     Fix16 distance = Fix16::MaxAbsDistance(pSprite->mXy.x, pSprite->mXy.y, mpObj2C->mSprite->mXy.x, mpObj2C->mSprite->mXy.y);
+#if defined(GTA2_PORT)
+                    // Port: GORE LEVEL, the ped's blood is thrown away from the blast.
+                    PortGore::Blast(pPedChar->mpPed, dx, dy, distance <= this->mBlastRadius);
+#endif
                     if (distance > this->mBlastRadius)
                     {
                         if (timerVal < 70u)

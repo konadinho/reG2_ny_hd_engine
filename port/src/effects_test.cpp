@@ -4,10 +4,13 @@
 #include "CarPhysics.hpp"
 #include "Char_Pool.hpp"
 #include "Game.hpp"
+#include "Object_5C.hpp"
 #include "Ped.hpp"
+#include "PedRefTable.hpp"
 #include "Player.hpp"
 #include "char.hpp"
 #include "enums.hpp"
+#include "explosion_type.hpp"
 #include "map_0x370.hpp"
 #include "sprite.hpp"
 
@@ -135,6 +138,43 @@ void Tick()
                 pPed->set_occupation(ped_ocupation_enum::dummy);
                 pPed->Kill();
             }
+        }
+        else if (c.mName == "ped")
+        {
+            Ped* pPed = gPedManager->SpawnPedAt(x, y, pPlayer->get_cam_z(), 0, Ang16(0));
+            if (pPed)
+            {
+                pPed->SetPedType(ped_type::dummy_3);
+                pPed->set_occupation(ped_ocupation_enum::dummy);
+                if (c.mArgs[2] > 0.0f)
+                {
+                    pPed->set_health(static_cast<s16>(c.mArgs[2]));
+                }
+            }
+        }
+        else if (c.mName == "shoot")
+        {
+            // spawn_bullet needs a weapon's owner
+            Object* pBullet = gObject_5C->NewPhysicsObj(static_cast<s32>(c.mArgs[3]), x, y, pPlayer->get_cam_z(),
+                                                        Ang16(static_cast<s16>(c.mArgs[2] * 4)));
+            if (pBullet)
+            {
+                // As a ped that takes a weapon in its hands (Char): without it the bullet counts as every unarmed ped's own.
+                if (!pPlayer->mPedRefIdx)
+                {
+                    pPlayer->mPedRefIdx = gPedRefTable_7F8->AllocForPed(pPlayer->mId);
+                }
+                pBullet->SetDamageOwner(pPlayer->get_ped_ref_idx());
+                pBullet->SetMovementVector(Fix16_Point(Fix16(0), Fix16(0)));
+            }
+        }
+        else if (c.mName == "blast")
+        {
+            gObject_5C->CreateExplosion(x, y, pPlayer->get_cam_z(), Ang16(0), explosion_type::small_18, 0);
+        }
+        else if (c.mName == "health")
+        {
+            pPlayer->set_health(static_cast<s16>(c.mArgs[0]));
         }
         else if (c.mName == "push" && pCar && pCar->mPhysics)
         {

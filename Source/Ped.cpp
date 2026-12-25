@@ -54,6 +54,7 @@
 #include "debug.hpp"
 #if defined(GTA2_PORT)
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gore.hpp"
 #include "../port/src/wet_blood.hpp"
 #include "../port/src/gibs.hpp"
 #endif
@@ -2273,6 +2274,10 @@ bool Ped::HandlePedHitByObject(Object* pObj)
             {
                 return true;
             }
+#if defined(GTA2_PORT)
+            // Port: GORE LEVEL, the shot's spray, before the damage that may kill the ped.
+            PortGore::Shot(this, pObj->mModel, pObj->mSprite->mRotation);
+#endif
 
             char_type damage_amplifier;
             if (pObj->mModel == objects::pistol_bullet_265)
@@ -11703,6 +11708,8 @@ void Ped::Kill()
 #if defined(GTA2_PORT)
         // Port: GIBS, a ped killed by an explosion (or a car) comes apart.
         PortGibs::Death(this);
+        // Port: GORE LEVEL, its blood splattered the way it was hit.
+        PortGore::Death(this);
 #endif
 
         switch (mOccupation)
@@ -11797,6 +11804,8 @@ void Ped::Kill()
                     PortBloodEffects::Pool(mCam.x, mCam.y);
                     // Port: WET BLOOD, the pool shines while it is fresh.
                     PortWetBlood::Pool(mCam.x, mCam.y);
+                    // Port: GORE LEVEL, a pool that spreads under the game's.
+                    PortGore::Pool(this);
 #endif
                     gParticle_8->SpawnBlood(mCam.x, mCam.y, mCam.z);
                 }

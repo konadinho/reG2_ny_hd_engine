@@ -5,6 +5,7 @@
 #include "sprite.hpp"
 #if defined(GTA2_PORT)
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gore.hpp"
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -224,6 +225,11 @@ void SpriteTree::Draw()
 
         pIter = gSpriteTreeStack->Pop();
 #if defined(GTA2_PORT)
+        // Port: GORE LEVEL's splatter and spreading pools under the game's pools of blood (draw layer 2).
+        if (pIter->mpSprite->mDrawLayer >= 2)
+        {
+            PortGore::DrawGround();
+        }
         // Port: BLOOD EFFECTS' tyre tracks over the pools of blood (draw layer 2) they come out of, under the rest.
         if (pIter->mpSprite->mDrawLayer > 2)
         {
@@ -234,6 +240,7 @@ void SpriteTree::Draw()
         pIter = pIter->mpRight;
     }
 #if defined(GTA2_PORT)
+    PortGore::DrawGround();
     PortBloodEffects::DrawGround();
 #endif
 }

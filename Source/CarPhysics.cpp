@@ -30,6 +30,7 @@ void port_PadVehicleInput(float* pForward, float* pBackward, float* pSteer);
 // Port: skid marks drawn between logic steps (SpawnSkidSegment), BLOOD EFFECTS.
 #include "../port/src/interpolation.hpp"
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gore.hpp"
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -2885,6 +2886,8 @@ void CarPhysics::ProcessPedImpact(Char* pChar, u8 overlap_count)
 #if defined(GTA2_PORT)
     // Port: BLOOD EFFECTS, the design document's (page 11) blood on the car that ran a ped over: this one, a trailer too.
     PortBloodEffects::Hit(mpCar, pChar, impact_dir);
+    // Port: GORE LEVEL, the way the hit throws the ped's blood.
+    PortGore::CarHit(pChar, impact_dir);
 #endif
     pChar->HandleCarImpact(pCar, bAirborneOrNoOverlap, impact_dir.x, impact_dir.y);
 }

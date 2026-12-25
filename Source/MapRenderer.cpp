@@ -5,6 +5,7 @@
 // Port: frames between logic steps, the port's lights (headlights, light effects), the day and night cycle,
 // ambient occlusion, FIRE SMOKE, GUN EFFECTS and BLOOD EFFECTS.
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gore.hpp"
 #include "../port/src/fire_smoke.hpp"
 #include "../port/src/gun_fx.hpp"
 #include "../port/src/frame_loop.hpp"
@@ -3521,6 +3522,10 @@ void MapRenderer::RenderBlockAt(s32& xpos, s32& ypos)
                     else
                     {
                         MapRenderer::RenderFlatBlock();
+#if defined(GTA2_PORT)
+                        // Port: GORE LEVEL, the blood on this block's walls.
+                        PortGore::DrawWalls(xpos, ypos, static_cast<s32>(gZCoord));
+#endif
                     }
                 }
                 else

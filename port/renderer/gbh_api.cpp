@@ -3362,6 +3362,56 @@ void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 v
     }
 }
 
+// GORE LEVEL's own art (port/src/gore.cpp): data/hires/fx/blood_splat_00.png and on, each with a _gloss.png and _n.png
+// where there are any, loaded once. With HD TEXTURES off there are none.
+static std::vector<RTexture*> gBloodSplats;
+static const void* gBloodSplatsOwner;
+
+s32 port_NumBloodSplats()
+{
+    if (!gHiresTextures || !gRenderer)
+    {
+        return 0;
+    }
+    if (gBloodSplatsOwner != gRenderer)
+    {
+        gBloodSplatsOwner = gRenderer;
+        gBloodSplats.clear();
+        std::vector<u32> px;
+        s32 w = 0, h = 0;
+        for (s32 n = 0; n < 32; n++)
+        {
+            char stem[64];
+            snprintf(stem, sizeof(stem), "data/hires/fx/blood_splat_%02d", n);
+            if (!LoadPngRgba((std::string(stem) + ".png").c_str(), &px, &w, &h))
+            {
+                break;
+            }
+            RTexture* pTex = gRenderer->CreateTexture();
+            gRenderer->UploadTexture(pTex, w, h, &px[0], RMIP_ALPHA);
+            if (LoadPngRgba((std::string(stem) + "_gloss.png").c_str(), &px, &w, &h))
+            {
+                gRenderer->UploadSidecar(pTex, 1, w, h, &px[0], RMIP_ALPHA);
+            }
+            if (LoadPngRgba((std::string(stem) + "_n.png").c_str(), &px, &w, &h))
+            {
+                gRenderer->UploadSidecar(pTex, 2, w, h, &px[0], RMIP_ALPHA);
+            }
+            gBloodSplats.push_back(pTex);
+        }
+    }
+    return static_cast<s32>(gBloodSplats.size());
+}
+
+// One of them on a quad, its UVs 0 to 1.
+void port_DrawBloodSplat(s32 n, u32 flags, Vert* pVerts)
+{
+    if (n >= 0 && n < static_cast<s32>(gBloodSplats.size()))
+    {
+        RenderVerts(flags, NULL, pVerts, 4, 255, gBloodSplats[n]);
+    }
+}
+
 GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts, s32 baseColour)
 {
     LogCall("DrawQuad", flags, pTexture, baseColour);

@@ -32,6 +32,7 @@
 #if defined(GTA2_PORT)
 // Port: SHADOWS SOFT, the day and night cycle, TWIN STICK's strafe legs, HEAT HAZE's flames and BLOOD EFFECTS.
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/gore.hpp"
 #include "../port/src/gibs.hpp"
 #include "../port/src/wet_blood.hpp"
 #include "../port/src/heat_haze.hpp"
@@ -1394,10 +1395,12 @@ void Sprite::Draw()
     if (pCar)
     {
         PortBloodEffects::Draw(this);
+        PortGore::OverBodies(this);
     }
     else
     {
         PortBloodEffects::Feet(this);
+        PortGore::DrawPed(this);
     }
 #endif
 

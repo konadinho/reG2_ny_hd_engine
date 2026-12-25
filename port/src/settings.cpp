@@ -120,7 +120,7 @@ const Id kNycEffectsSettings[] = {kNycLightGroup, kNycDusk, kNycLampFalloff,
                                   kNycLampMirror,
 #endif
                                   kSunShadows, kNycSunStrength, kNycSeason, kSpriteSunShadows,
-                                  kNycEffectsGroup, kGibs, kGibsByCars, kBloodSkids, kWetBlood};
+                                  kNycEffectsGroup, kGibs, kGibsByCars, kGoreLevel, kBloodSkids, kWetBlood};
 const s32 kNumNycEffectsSettings = sizeof(kNycEffectsSettings) / sizeof(kNycEffectsSettings[0]);
 
 namespace
@@ -128,7 +128,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
@@ -458,6 +458,18 @@ const Translation kTranslations[] = {
     {L"A CAR SLIDING THROUGH BLOOD PAINTS THE ROAD RED UNTIL ITS TYRES RUN DRY", NULL, NULL,
      {L"UNE AUTO QUI DERAPE DANS LE SANG PEINT LA ROUTE EN ROUGE", L"EIN AUTO, DAS DURCH BLUT RUTSCHT, MALT DIE STRASSE ROT",
       L"UN'AUTO CHE SLITTA NEL SANGUE TINGE LA STRADA DI ROSSO", L"UN COCHE QUE DERRAPA EN LA SANGRE PINTA LA CALLE DE ROJO"}},
+    {L"GORE LEVEL", NULL, NULL, {L"NIVEAU DE GORE", L"BLUTRÜNSTIGKEIT", L"LIVELLO DI SANGUE", L"NIVEL DE SANGRE"}},
+    {L"BLOOD AS IN THE GAME", NULL, NULL,
+     {L"LE SANG COMME DANS LE JEU", L"BLUT WIE IM SPIEL", L"IL SANGUE COME NEL GIOCO", L"LA SANGRE COMO EN EL JUEGO"}},
+    {L"KILLS SPLATTER THE GROUND THE WAY THE HIT WENT", NULL, NULL,
+     {L"LE SANG GICLE AU SOL DANS LE SENS DU COUP", L"BLUT SPRITZT IN RICHTUNG DES TREFFERS AUF DEN BODEN",
+      L"IL SANGUE SCHIZZA A TERRA NELLA DIREZIONE DEL COLPO", L"LA SANGRE SALPICA EL SUELO EN LA DIRECCIÓN DEL GOLPE"}},
+    {L"ALSO POOLS THAT SPREAD, AND THE WOUNDED LEAVE A TRAIL", NULL, NULL,
+     {L"ET DES FLAQUES QUI S'ETENDENT, ET LES BLESSES LAISSENT UNE TRACE", L"DAZU WACHSENDE LACHEN, UND VERWUNDETE HINTERLASSEN EINE SPUR",
+      L"ANCHE POZZE CHE SI ALLARGANO, E I FERITI LASCIANO UNA SCIA", L"TAMBIÉN CHARCOS QUE CRECEN, Y LOS HERIDOS DEJAN UN RASTRO"}},
+    {L"ALSO BLOOD ON WALLS AND ON THE PEDS THEMSELVES", NULL, NULL,
+     {L"ET DU SANG SUR LES MURS ET SUR LES PIETONS", L"DAZU BLUT AN WÄNDEN UND AUF DEN PASSANTEN",
+      L"ANCHE SANGUE SUI MURI E SUI PEDONI", L"TAMBIÉN SANGRE EN LAS PAREDES Y EN LOS PEATONES"}},
     {L"SOFT", NULL, "r2_195", {L"DOUCES", L"WEICH", L"MORBIDE", L"SUAVES"}},
     {L"PRESET", NULL, "r2_196", {L"PRESET", L"VOREINSTELLUNG", L"PRESET", L"PREAJUSTE"}},
     {L"CLASSIC", NULL, "r2_197", {L"CLASSIQUE", L"KLASSISCH", L"CLASSICO", L"CLÁSICO"}},
@@ -822,6 +834,8 @@ const char* ScreenName(Id id)
             return "gl_blood_skids";
         case kNycGroundSet:
             return "gl_hires_ground_set";
+        case kGoreLevel:
+            return "gl_gore_level";
         default:
             return "car_headlights";
     }
@@ -1713,6 +1727,8 @@ Id Requirement(Id id)
             return kMinimap;
         case kBloodSkids:
             return kBloodEffects;
+        case kGoreLevel:
+            return kBlood;
         default:
             break;
     }
@@ -1978,6 +1994,14 @@ const wchar_t* Help(Id id)
             return L"FRESH BLOOD SHINES IN THE SUN AND UNDER STREET LIGHTS, THEN DRIES";
         case kBloodSkids:
             return L"A CAR SLIDING THROUGH BLOOD PAINTS THE ROAD RED UNTIL ITS TYRES RUN DRY";
+        case kGoreLevel:
+        {
+            static const wchar_t* const kHelp[] = {L"BLOOD AS IN THE GAME",
+                                                   L"KILLS SPLATTER THE GROUND THE WAY THE HIT WENT",
+                                                   L"ALSO POOLS THAT SPREAD, AND THE WOUNDED LEAVE A TRAIL",
+                                                   L"ALSO BLOOD ON WALLS AND ON THE PEDS THEMSELVES"};
+            return kHelp[GoreLevel()];
+        }
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -2107,6 +2131,11 @@ bool BloodSkids()
     return Enabled(kBloodSkids) && Screen(kBloodSkids) != 0;
 }
 
+s32 GoreLevel()
+{
+    return Enabled(kGoreLevel) ? Clamp(Screen(kGoreLevel), 0, 3) : 0;
+}
+
 bool SunShadows()
 {
     return Enabled(kSunShadows) && Screen(kSunShadows) != 0;
@@ -2195,6 +2224,11 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMin = kMinTouchOpacity / 10;
             *pMax = kMaxTouchOpacity / 10;
             *pValue = Clamp(Screen(id), kMinTouchOpacity, kMaxTouchOpacity) / 10;
+            return true;
+        case kGoreLevel:
+            *pMin = 0;
+            *pMax = 3;
+            *pValue = Clamp(Screen(id), 0, 3);
             return true;
         case kNycSunStrength:
             *pMin = 0;
@@ -2317,6 +2351,9 @@ void Value(Id id, wchar_t* pOut)
         case kNycLook:
         case kNycDusk:
             Format(pOut, kValueLength, L"%ls", Translate(kNycStateNames[CurrentNyc(id)]));
+            break;
+        case kGoreLevel:
+            swprintf(pOut, L"%d", Clamp(Screen(id), 0, 3));
             break;
         case kNycSunStrength:
             swprintf(pOut, L"%d", SunStrengthStep() * kSunStrengthStep);
@@ -2634,6 +2671,9 @@ void Change(Id id, s32 delta)
             ApplyRenderOptions();
             // NYC1999 LOOK sets LIGHTING too.
             Init_FrameRateLightingAndExplodingScores();
+            break;
+        case kGoreLevel:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(Screen(id) + delta, 0, 3));
             break;
         case kNycSunStrength:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(SunStrengthStep() + delta, 0, 100 / kSunStrengthStep) * kSunStrengthStep);

@@ -3,6 +3,11 @@
 //     tp:x:y           the player (or the car driven) to that place on the ground
 //     car:x:y:angle    a car there (angle in degrees)
 //     kill:x:y         a ped there, killed at once: a pool of blood
+//     ped:x:y[:health] a ped there
+//     shoot:x:y:angle:model   a bullet of that object model from there, the player's (265 a pistol's, 192 a shotgun's)
+//     blast:x:y        a grenade's explosion there
+//     health:n         the player's health
+// (ped, shoot and blast at the player's height)
 //     push:speed       the player's car set moving where it points, in blocks a tick
 //     find:w:h         logs the flat stretches of road that big
 //     where            logs the player's place, and its car's wheels sliding

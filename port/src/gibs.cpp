@@ -18,6 +18,7 @@
 #include "debug.hpp"
 #include "enums.hpp"
 #include "explosion_type.hpp"
+#include "gore.hpp"
 #include "map_0x370.hpp"
 #include "ped_death_cause.hpp"
 #include "rand/state.hpp"
@@ -142,6 +143,7 @@ void Land(Particle_4C* pParticle, const Limb& limb, s32 flight)
     pSprite->set_xyz_lazy(x, y, ground);
     pSprite->SetDrawLayer(3); // over the pool (2), under cars and peds
     gSpriteGrid_3->AddToSingleBucket(pSprite);
+    PortGore::Limb(pSprite, -pParticle->mAdditionalSpeed.x.ToFloat(), -pParticle->mAdditionalSpeed.y.ToFloat());
     pParticle->mSubState = kResting;
     pParticle->mCounter = static_cast<u16>(kPoolTicks - flight);
     sResting.push_back(limb);

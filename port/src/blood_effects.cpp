@@ -1,4 +1,5 @@
 #include "blood_effects.hpp"
+#include "blood_draw.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
 #include "CarInfoTable.hpp"
@@ -11,6 +12,7 @@
 #include "enums.hpp"
 #include "frame_loop.hpp"
 #include "gbh_graphics.hpp"
+#include "gore.hpp"
 #include "gtx_0x106C.hpp"
 #include "map_0x370.hpp"
 #include "net_hooks.hpp"
@@ -28,6 +30,8 @@ void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 v
 
 namespace PortBloodEffects
 {
+using namespace PortBloodDraw;
+
 namespace
 {
 // A splatter on the edge of the car the ped hit, a few drops thrown in from it: # a drop, the hit edge the top row.
@@ -102,11 +106,6 @@ struct Bloody
 };
 
 Bloody sCars[kMaxCars];
-
-const sprite_index* SpriteIndex(s32 type, s16 idx)
-{
-    return gGtx_0x106C->get_sprite_index(gGtx_0x106C->GetSpriteTrueIndex(type, idx));
-}
 
 bool Same(const Bloody& b, const Car* pCar)
 {
@@ -203,6 +202,7 @@ const u32 kTrackAlpha = 0x90;
 // kTouchLoad full; kSoak blocks through one, or kSoakSeconds standing in it, fill it.
 const f32 kFullTrack = 3.0f;
 const f32 kTouchLoad = 0.25f;
+const f32 kSplatterLoad = 0.15f; // from a splatter of GORE LEVEL's
 const f32 kSoak = 0.4f, kSoakSeconds = 1.0f;
 const f32 kDenseMark = 0.125f; // its marks half over each other, so that no seam shows between them
 const f32 kSmallMark = 1.0f / 16.0f; // the small skid's length: what a slide leaves short of a whole mark
@@ -240,12 +240,6 @@ Mark sMarks[kMaxMarks];
 s32 sNextMark;
 // The layers with marks, prints or stains still to draw, a bit each.
 u32 sLayersUsed;
-
-// The map's layer whose sprites a point at z is drawn with (a sprite at z is in the pass of z's whole part).
-s32 Layer(f32 z)
-{
-    return static_cast<s32>(z) < 7 ? static_cast<s32>(z) : 7;
-}
 
 Tyres sTyres[kMaxTyres];
 
@@ -334,6 +328,8 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
     {
         nearPool = now - sPools[i].mBorn < kPoolSeconds && fabsf(sPools[i].mX - cx) < 2.0f && fabsf(sPools[i].mY - cy) < 2.0f;
     }
+    // GORE LEVEL: a splatter under a wheel leaves it a little blood.
+    const bool nearSplatter = skids && PortGore::SplatterNear(cx, cy);
     Tyres* pT = NULL;
     for (s32 i = 0; i < maxTyres && !pT; i++)
     {
@@ -343,7 +339,7 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
         }
     }
     f32 wx[4], wy[4];
-    if (!pT && nearPool)
+    if (!pT && (nearPool || nearSplatter))
     {
         // A free one, or one whose tracks are dry
         for (s32 k = 0; k < maxTyres && !pT; k++)
@@ -424,6 +420,16 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
                 load = load > 1.0f ? 1.0f : load;
                 pT->mLeft[w] = pT->mFull[w] = load * kFullTrack;
             }
+        }
+    }
+    for (s32 w = 0; w < 4 && nearSplatter; w++)
+    {
+        const f32 track = kSplatterLoad * kFullTrack;
+        if (pT->mLeft[w] < track * 0.5f && PortGore::SplatterAt(wx[w], wy[w]))
+        {
+            pT->mX[w] = wx[w];
+            pT->mY[w] = wy[w];
+            pT->mLeft[w] = pT->mFull[w] = track;
         }
     }
     for (s32 w = 0; w < 4; w++)
@@ -550,38 +556,6 @@ bool RedTexel(s32 k, STexture** ppTexture, f32* pU, f32* pV)
     return false;
 }
 
-// The camera's projection, as the game projects a sprite's corner.
-struct View
-{
-    f32 mScale, mX, mY, mZ, mCentreX, mCentreY, mW, mH;
-};
-
-f32 Rhw(const View& v, f32 z)
-{
-    return 1.0f / (v.mZ + (8.0f - z));
-}
-
-// A ground point at rhw: the screen's in out, the world's in out[4].
-void GroundVert(const View& v, f32 rhw, f32 wx, f32 wy, f32 z, Vert* out)
-{
-    out->x = v.mScale * (wx - v.mX) * rhw + v.mCentreX;
-    out->y = v.mScale * (wy - v.mY) * rhw + v.mCentreY;
-    out->z = rhw;
-    out->w = rhw;
-    out->spec = 0;
-    out[4] = *out;
-    out[4].x = wx;
-    out[4].y = wy;
-    out[4].z = z;
-}
-
-// Off the screen by more than a block, for a mark, print or stain whose quads are all within a block of (x, y).
-bool OffScreen(const View& v, f32 rhw, f32 x, f32 y)
-{
-    const f32 sx = v.mScale * (x - v.mX) * rhw + v.mCentreX, sy = v.mScale * (y - v.mY) * rhw + v.mCentreY;
-    const f32 block = fabsf(v.mScale * rhw);
-    return sx < -block || sx > v.mW + block || sy < -block || sy > v.mH + block;
-}
 } // namespace
 
 void Hit(Car* pCar, Char* pChar, const Fix16_Point& impact)
@@ -815,7 +789,16 @@ void Feet(Sprite* pSprite)
 
 void Spatter(const Sprite* pDrop, s32 id, Fix16 slowX, Fix16 slowY)
 {
-    if (gPortNoDraw || id % 3 != 0 || !gMap_0x370 || !pDrop)
+    if (gPortNoDraw || !gMap_0x370 || !pDrop)
+    {
+        return;
+    }
+    // GORE LEVEL: the drops that leave no stain here.
+    if (id % 3 != 0 || !PortSettings::BloodEffects())
+    {
+        PortGore::Drop(pDrop, -slowX.ToFloat(), -slowY.ToFloat());
+    }
+    if (id % 3 != 0)
     {
         return;
     }
@@ -853,6 +836,7 @@ static s32 sGroundLayer = -1;
 void GroundLayer(s32 layer)
 {
     sGroundLayer = layer;
+    PortGore::GroundLayer(layer);
 }
 
 void DrawGround()
@@ -865,17 +849,9 @@ void DrawGround()
         return;
     }
     const f64 now = PortFrameLoop::WorldSeconds();
-    const Camera* pCam = gViewCamera;
     // Whether an entry on this layer is still to be drawn, now or later: else the layer is left out until one is laid.
     bool live = false;
-    const View view = {pCam->mScreenScale.x.ToFloat(),
-                       pCam->mCurPos.mX.ToFloat(),
-                       pCam->mCurPos.mY.ToFloat(),
-                       pCam->mCurPos.mZ.ToFloat(),
-                       static_cast<f32>(pCam->mScreenPxCenterX),
-                       static_cast<f32>(pCam->mScreenPxCenterY),
-                       static_cast<f32>(pCam->mScreenPxWidth),
-                       static_cast<f32>(pCam->mScreenPxHeight)};
+    const View view = CameraView(gViewCamera);
     const ObjectDefinition* const pDefs[2] = {gObjectDefinitions->GetObjectDefinition(kRedSkid),
                                               gObjectDefinitions->GetObjectDefinition(kRedSkidSmall)};
     const sprite_index* pIndex = NULL;

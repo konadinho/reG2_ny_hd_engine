@@ -88,6 +88,7 @@ enum Id
     kNycArt,        // the mod's files in data\nyc1999 (compat/src/crt.cpp)
     kBloodSkids,    // tyres carry blood, and slides through it paint the road (blood_effects.hpp)
     kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
+    kGoreLevel,     // how much more blood than the game's, 0 to 3 (gore.hpp)
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -167,6 +168,8 @@ bool GunEffects();
 bool BloodEffects();
 // BLOOD SKIDS: how much blood a tyre carries sets its track's length, and a slide draws it red; needs BLOOD EFFECTS.
 bool BloodSkids();
+// GORE LEVEL, 0 to 3: 0 the game's blood; needs BLOOD.
+s32 GoreLevel();
 // SUN SHADOWS: buildings shade the streets by day, from the clock's sun (day_night.hpp, ambient_occlusion.hpp).
 bool SunShadows();
 // SHADOWS FOLLOW SUN: by day the soft sprite shadows fall away from the clock's sun (shadows.cpp); needs SHADOWS SOFT.

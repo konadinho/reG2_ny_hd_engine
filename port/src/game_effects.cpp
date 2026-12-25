@@ -1,6 +1,7 @@
 #include "game_effects.hpp"
 #include "blood_effects.hpp"
 #include "fire_smoke.hpp"
+#include "gore.hpp"
 #include "gun_fx.hpp"
 #include "heat_haze.hpp"
 #include "lights.hpp"
@@ -18,5 +19,6 @@ void EndGame()
     PortLights::Reset();
     PortBloodEffects::Reset();
     PortWetBlood::Reset();
+    PortGore::Reset();
 }
 } // namespace PortEffects
