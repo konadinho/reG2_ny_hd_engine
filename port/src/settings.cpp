@@ -120,7 +120,7 @@ const Id kNycEffectsSettings[] = {kNycLightGroup, kNycDusk, kNycLampFalloff,
                                   kNycLampMirror,
 #endif
                                   kSunShadows, kNycSunStrength, kNycSeason, kSpriteSunShadows,
-                                  kNycEffectsGroup, kGibs, kGibsByCars, kWetBlood};
+                                  kNycEffectsGroup, kGibs, kGibsByCars, kBloodSkids, kWetBlood};
 const s32 kNumNycEffectsSettings = sizeof(kNycEffectsSettings) / sizeof(kNycEffectsSettings[0]);
 
 namespace
@@ -128,7 +128,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"HD GROUND"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
@@ -454,6 +454,10 @@ const Translation kTranslations[] = {
     {L"FRESH BLOOD SHINES IN THE SUN AND UNDER STREET LIGHTS, THEN DRIES", NULL, NULL,
      {L"LE SANG FRAIS BRILLE AU SOLEIL ET SOUS LES LAMPADAIRES, PUIS SECHE", L"FRISCHES BLUT GLAENZT IN DER SONNE UND UNTER STRASSENLATERNEN, DANN TROCKNET ES",
       L"IL SANGUE FRESCO LUCCICA AL SOLE E SOTTO I LAMPIONI, POI SECCA", L"LA SANGRE FRESCA BRILLA AL SOL Y BAJO LAS FAROLAS, Y LUEGO SE SECA"}},
+    {L"BLOOD SKIDS", NULL, NULL, {L"DERAPAGES SANGLANTS", L"BLUTIGE BREMSSPUREN", L"SGOMMATE DI SANGUE", L"DERRAPES DE SANGRE"}},
+    {L"A CAR SLIDING THROUGH BLOOD PAINTS THE ROAD RED UNTIL ITS TYRES RUN DRY", NULL, NULL,
+     {L"UNE AUTO QUI DERAPE DANS LE SANG PEINT LA ROUTE EN ROUGE", L"EIN AUTO, DAS DURCH BLUT RUTSCHT, MALT DIE STRASSE ROT",
+      L"UN'AUTO CHE SLITTA NEL SANGUE TINGE LA STRADA DI ROSSO", L"UN COCHE QUE DERRAPA EN LA SANGRE PINTA LA CALLE DE ROJO"}},
     {L"SOFT", NULL, "r2_195", {L"DOUCES", L"WEICH", L"MORBIDE", L"SUAVES"}},
     {L"PRESET", NULL, "r2_196", {L"PRESET", L"VOREINSTELLUNG", L"PRESET", L"PREAJUSTE"}},
     {L"CLASSIC", NULL, "r2_197", {L"CLASSIQUE", L"KLASSISCH", L"CLASSICO", L"CLÁSICO"}},
@@ -814,6 +818,8 @@ const char* ScreenName(Id id)
             return "gl_sun_glint";
         case kNycArt:
             return "mod_nyc1999_art";
+        case kBloodSkids:
+            return "gl_blood_skids";
         case kNycGroundSet:
             return "gl_hires_ground_set";
         default:
@@ -1705,6 +1711,8 @@ Id Requirement(Id id)
             return kSunShadows;
         case kNycMinimap:
             return kMinimap;
+        case kBloodSkids:
+            return kBloodEffects;
         default:
             break;
     }
@@ -1968,6 +1976,8 @@ const wchar_t* Help(Id id)
             return L"CARS TOO TEAR APART THE PEDS THEY KILL";
         case kWetBlood:
             return L"FRESH BLOOD SHINES IN THE SUN AND UNDER STREET LIGHTS, THEN DRIES";
+        case kBloodSkids:
+            return L"A CAR SLIDING THROUGH BLOOD PAINTS THE ROAD RED UNTIL ITS TYRES RUN DRY";
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -2090,6 +2100,11 @@ bool GunEffects()
 bool BloodEffects()
 {
     return Screen(kBloodEffects) != 0;
+}
+
+bool BloodSkids()
+{
+    return Enabled(kBloodSkids) && Screen(kBloodSkids) != 0;
 }
 
 bool SunShadows()
@@ -2536,6 +2551,7 @@ void Change(Id id, s32 delta)
         case kSpriteSunShadows:
         case kGibs:
         case kGibsByCars:
+        case kBloodSkids:
         case kMinimap:
         case kMinimapOnly:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);

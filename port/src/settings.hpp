@@ -86,6 +86,7 @@ enum Id
     kNycLampMirror, // not built yet: in no page without GTA2_NYC_LAMP_MIRROR
     kNycSunOnCars,  // not built yet: in no page without GTA2_NYC_SUN_GLINT
     kNycArt,        // the mod's files in data\nyc1999 (compat/src/crt.cpp)
+    kBloodSkids,    // tyres carry blood, and slides through it paint the road (blood_effects.hpp)
     kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
@@ -164,6 +165,8 @@ bool FireEffects();
 bool GunEffects();
 // BLOOD EFFECTS: blood on cars, bloody tyre tracks and footprints, bullet stains (blood_effects.hpp).
 bool BloodEffects();
+// BLOOD SKIDS: how much blood a tyre carries sets its track's length, and a slide draws it red; needs BLOOD EFFECTS.
+bool BloodSkids();
 // SUN SHADOWS: buildings shade the streets by day, from the clock's sun (day_night.hpp, ambient_occlusion.hpp).
 bool SunShadows();
 // SHADOWS FOLLOW SUN: by day the soft sprite shadows fall away from the clock's sun (shadows.cpp); needs SHADOWS SOFT.

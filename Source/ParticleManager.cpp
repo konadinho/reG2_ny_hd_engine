@@ -18,6 +18,7 @@
 #include "../port/src/rand/particle.hpp" // particles on a stream of their own in a network game (port/docs/netcode.md)
 #include "../port/src/gun_fx.hpp"
 #include "../port/src/gibs.hpp"
+#include "../port/src/effects_test.hpp"
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -66,6 +67,8 @@ void ParticleManager::ParticlesService()
 #if defined(GTA2_PORT)
     // Port: GIBS.
     PortGibs::Tick();
+    // Port: GTA2_FX_TEST, a scripted scene for captures.
+    PortEffectsTest::Tick();
 #endif
 }
 

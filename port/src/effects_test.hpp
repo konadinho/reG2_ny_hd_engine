@@ -1,0 +1,16 @@
+// A scripted scene for the captures of the drawn effects (BLOOD SKIDS and on), for runs nobody watches:
+//   GTA2_FX_TEST=<tick>:<command>[:<number>...],...
+//     tp:x:y           the player (or the car driven) to that place on the ground
+//     car:x:y:angle    a car there (angle in degrees)
+//     kill:x:y         a ped there, killed at once: a pool of blood
+//     push:speed       the player's car set moving where it points, in blocks a tick
+//     find:w:h         logs the flat stretches of road that big
+//     where            logs the player's place, and its car's wheels sliding
+// Ticks count from the level's start. Without the variable nothing here runs.
+#pragma once
+
+namespace PortEffectsTest
+{
+// Once a game tick (ParticleManager::ParticlesService).
+void Tick();
+} // namespace PortEffectsTest

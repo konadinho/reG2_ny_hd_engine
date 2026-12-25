@@ -2,6 +2,7 @@
 #include "Camera.hpp"
 #include "Car.hpp"
 #include "CarInfoTable.hpp"
+#include "CarPhysics.hpp"
 #include "ObjectDefinitions.hpp"
 #include "Ped.hpp"
 #include "TextureCache.hpp"
@@ -188,14 +189,23 @@ bool Place(const sprite_index* pCar, s32 hitX, s32 hitY, Splat* pSplat)
 // red track: the game's own medium red skid (the skid objects of a surface 1 no surface has), laid end to end, its frames
 // from the second (a tyre carries little blood) to a few drops as it runs dry.
 const s32 kRedSkid = objects::medium_red_skid_121;
-const s32 kMaxPools = 32;
+const s32 kRedSkidSmall = objects::small_red_skid_118;
+// The limits with BLOOD SKIDS; without it the first kPlainPools, kPlainMarks and kPlainTyres.
+const s32 kMaxPools = 64, kPlainPools = 32;
 const f64 kPoolSeconds = 800 / 30.0; // its particle's 800 ticks
 const f32 kTrack = 0.75f; // blocks of track a wheel leaves
 const f32 kMark = 0.25f; // the skid's length, 16 texels
-const s32 kMaxMarks = 256;
+const s32 kMaxMarks = 1024, kPlainMarks = 256;
 const f64 kMarkSeconds = 20.0, kDrySeconds = 2.0; // a mark stays, then dries a frame every kDrySeconds
-const s32 kMaxTyres = 16;
+const s32 kMaxTyres = 32, kPlainTyres = 16;
 const u32 kTrackAlpha = 0x90;
+// BLOOD SKIDS: a tyre full of blood leaves kFullTrack blocks of it, rolling or sliding. The edge of a pool leaves it
+// kTouchLoad full; kSoak blocks through one, or kSoakSeconds standing in it, fill it.
+const f32 kFullTrack = 3.0f;
+const f32 kTouchLoad = 0.25f;
+const f32 kSoak = 0.4f, kSoakSeconds = 1.0f;
+const f32 kDenseMark = 0.125f; // its marks half over each other, so that no seam shows between them
+const f32 kSmallMark = 1.0f / 16.0f; // the small skid's length: what a slide leaves short of a whole mark
 const u32 kPrintAlpha = 0xB0;
 
 struct BloodPool
@@ -207,7 +217,8 @@ struct BloodPool
 struct Mark
 {
     f32 mX, mY, mZ, mAngle; // its middle, and its length's angle on the ground
-    s32 mFrame; // 1 fresh to 3 drops
+    s32 mFrame; // 0 a tyre full of blood, 1 fresh to 3 drops
+    bool mSmall; // the small red skid, else the medium one
     f64 mBorn;
 };
 
@@ -216,7 +227,9 @@ struct Tyres
     const Car* mpCar;
     s16 mInstanceId;
     f32 mX[4], mY[4]; // each wheel at its last mark
-    f32 mLeft[4]; // blocks of track it still has
+    f32 mLeft[4]; // blocks of track it still has, rolling
+    f32 mFull[4]; // what it had when it left the pool: the marks thin out from there
+    bool mSliding[4];
     f32 mWasX[4], mWasY[4]; // each wheel when last drawn
     f64 mSeen;
 };
@@ -270,11 +283,51 @@ bool InPool(const BloodPool& p, f64 age, f32 x, f32 y)
     return tx >= 0 && tx < pIndex->mWidth && ty >= 0 && ty < pIndex->mHeight && pIndex->mpData[ty * 256 + tx] != 0;
 }
 
+s32 MaxPools()
+{
+    return PortSettings::BloodSkids() ? kMaxPools : kPlainPools;
+}
+
+// A mark in place of the oldest one.
+void LayMark(f32 x, f32 y, f32 z, f32 angle, s32 frame, bool small)
+{
+    const s32 max = PortSettings::BloodSkids() ? kMaxMarks : kPlainMarks;
+    Mark& m = sMarks[sNextMark % max];
+    sNextMark = (sNextMark + 1) % max;
+    m.mX = x;
+    m.mY = y;
+    m.mZ = z;
+    sLayersUsed |= 1u << Layer(z);
+    m.mAngle = angle;
+    m.mFrame = frame;
+    m.mSmall = small;
+    m.mBorn = PortFrameLoop::WorldSeconds();
+}
+
+// A mark's frame, by how much of the blood it left the pool with a wheel still has. With BLOOD SKIDS a tyre more than
+// half full starts with the solid frame the tracks do without otherwise.
+s32 Frame(f32 left, f32 full, bool skids)
+{
+    const s32 frames = skids && full > kFullTrack * 0.5f ? 4 : 3;
+    return 4 - frames + static_cast<s32>((full - left) * frames / full);
+}
+
+// Whether the game lays a skid under the wheel (CarPhysics::UpdateWheelSkidEffects, in the order of Wheels): it keeps
+// the wheel's last place while it does. On water it lays a white one whether the wheel slides or not.
+bool Sliding(const Car* pCar, s32 wheel)
+{
+    const CarPhysics* p = pCar->mPhysics;
+    return p && !p->mLastSkidPos[wheel].IsNull() && p->mSurfaceType != car_surface_type::remapped_water_tile_7 &&
+        p->mSurfaceType != car_surface_type::water_surface_8 && p->mSurfaceType != car_surface_type::water_tile_9;
+}
+
 // The car's wheels that rolled over a pool since the last frame start a track, and those with track left lay a mark
 // every kMark blocks.
 void LayTracks(const Car* pCar, const Sprite* pSprite)
 {
     const f64 now = PortFrameLoop::WorldSeconds();
+    const bool skids = PortSettings::BloodSkids();
+    const s32 maxTyres = skids ? kMaxTyres : kPlainTyres;
     const f32 cx = pSprite->mXy.x.ToFloat(), cy = pSprite->mXy.y.ToFloat();
     bool nearPool = false;
     for (s32 i = 0; i < kMaxPools && !nearPool; i++)
@@ -282,7 +335,7 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
         nearPool = now - sPools[i].mBorn < kPoolSeconds && fabsf(sPools[i].mX - cx) < 2.0f && fabsf(sPools[i].mY - cy) < 2.0f;
     }
     Tyres* pT = NULL;
-    for (s32 i = 0; i < kMaxTyres && !pT; i++)
+    for (s32 i = 0; i < maxTyres && !pT; i++)
     {
         if (sTyres[i].mpCar == pCar && sTyres[i].mInstanceId == pSprite->mInstanceId)
         {
@@ -293,7 +346,7 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
     if (!pT && nearPool)
     {
         // A free one, or one whose tracks are dry
-        for (s32 k = 0; k < kMaxTyres && !pT; k++)
+        for (s32 k = 0; k < maxTyres && !pT; k++)
         {
             const Tyres& t = sTyres[k];
             if (!t.mpCar || t.mLeft[0] + t.mLeft[1] + t.mLeft[2] + t.mLeft[3] <= 0.0f)
@@ -309,6 +362,8 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
             for (s32 k = 0; k < 4; k++)
             {
                 pT->mLeft[k] = 0.0f;
+                pT->mFull[k] = kTrack;
+                pT->mSliding[k] = false;
             }
         }
     }
@@ -322,6 +377,7 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
         memcpy(pT->mWasX, wx, sizeof(wx));
         memcpy(pT->mWasY, wy, sizeof(wy));
     }
+    const f32 stood = pT->mSeen > 0.0 && now - pT->mSeen < 0.2 ? static_cast<f32>(now - pT->mSeen) : 0.0f;
     pT->mSeen = now;
     for (s32 w = 0; w < 4 && nearPool; w++)
     {
@@ -330,6 +386,7 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
         const s32 steps = fabsf(dx) + fabsf(dy) < 1.0f ? static_cast<s32>((fabsf(dx) + fabsf(dy)) * 64.0f) + 1 : 1;
         // Its track starts at the last point in a pool: over the pool's edge, where it leaves it.
         s32 last = 0;
+        s32 first = steps + 1;
         for (s32 i = 0; i < kMaxPools; i++)
         {
             const f64 age = now - sPools[i].mBorn;
@@ -344,12 +401,29 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
                     last = k;
                 }
             }
+            for (s32 k = 1; k < first && skids && last > 0; k++)
+            {
+                if (InPool(sPools[i], age, wx[w] - dx * (steps - k) / steps, wy[w] - dy * (steps - k) / steps))
+                {
+                    first = k;
+                }
+            }
         }
         if (last > 0)
         {
+            const f32 wasLeft = pT->mLeft[w];
             pT->mX[w] = wx[w] - dx * (steps - last) / steps;
             pT->mY[w] = wy[w] - dy * (steps - last) / steps;
             pT->mLeft[w] = kTrack;
+            if (skids)
+            {
+                // More the further through the blood, or the longer in it.
+                const f32 through = sqrtf(dx * dx + dy * dy) * (last - first + 1) / steps;
+                const f32 had = pT->mFull[w] > 0.0f && wasLeft > 0.0f ? wasLeft / kFullTrack : 0.0f;
+                f32 load = (had > kTouchLoad ? had : kTouchLoad) + through / kSoak + stood / kSoakSeconds;
+                load = load > 1.0f ? 1.0f : load;
+                pT->mLeft[w] = pT->mFull[w] = load * kFullTrack;
+            }
         }
     }
     for (s32 w = 0; w < 4; w++)
@@ -358,11 +432,16 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
         pT->mWasY[w] = wy[w];
     }
     const f32 z = pSprite->mZpos.ToFloat();
+    const f32 step = skids ? kDenseMark : kMark;
     for (s32 w = 0; w < 4; w++)
     {
         const f32 dx = wx[w] - pT->mX[w], dy = wy[w] - pT->mY[w];
         const f32 len = sqrtf(dx * dx + dy * dy);
-        if (pT->mLeft[w] <= 0.0f || len < kMark)
+        const bool wasSliding = pT->mSliding[w];
+        const bool sliding = skids && Sliding(pCar, w);
+        pT->mSliding[w] = sliding;
+        const f32 full = skids ? pT->mFull[w] : kTrack;
+        if (pT->mLeft[w] <= 0.0f || (len < step && (!wasSliding || sliding || len < kSmallMark)))
         {
             continue;
         }
@@ -372,20 +451,22 @@ void LayTracks(const Car* pCar, const Sprite* pSprite)
         }
         // Marks end to end along the way, from the last one's end.
         f32 x = pT->mX[w], y = pT->mY[w];
-        while (pT->mLeft[w] > 0.0f && (wx[w] - x) * (wx[w] - x) + (wy[w] - y) * (wy[w] - y) >= kMark * kMark)
+        while (pT->mLeft[w] > 0.0f && (wx[w] - x) * (wx[w] - x) + (wy[w] - y) * (wy[w] - y) >= step * step)
         {
-            Mark& m = sMarks[sNextMark];
-            sNextMark = (sNextMark + 1) % kMaxMarks;
-            m.mX = x + dx / len * kMark * 0.5f;
-            m.mY = y + dy / len * kMark * 0.5f;
-            m.mZ = z;
-            sLayersUsed |= 1u << Layer(z);
-            m.mAngle = atan2f(dy, dx);
-            m.mFrame = 1 + static_cast<s32>((kTrack - pT->mLeft[w]) * 3 / kTrack);
-            m.mBorn = now;
-            pT->mLeft[w] -= kMark;
-            x += dx / len * kMark;
-            y += dy / len * kMark;
+            LayMark(x + dx / len * step * 0.5f, y + dy / len * step * 0.5f, z, atan2f(dy, dx), Frame(pT->mLeft[w], full, skids), false);
+            pT->mLeft[w] -= step;
+            x += dx / len * step;
+            y += dy / len * step;
+        }
+        // A slide's end, or all of a short one: small marks for what is left of its way.
+        while (skids && wasSliding && !sliding && pT->mLeft[w] > 0.0f &&
+               (wx[w] - x) * (wx[w] - x) + (wy[w] - y) * (wy[w] - y) >= kSmallMark * kSmallMark)
+        {
+            LayMark(x + dx / len * kSmallMark * 0.5f, y + dy / len * kSmallMark * 0.5f, z, atan2f(dy, dx),
+                    Frame(pT->mLeft[w], full, skids), true);
+            pT->mLeft[w] -= kSmallMark;
+            x += dx / len * kSmallMark;
+            y += dy / len * kSmallMark;
         }
         pT->mX[w] = x;
         pT->mY[w] = y;
@@ -644,8 +725,8 @@ void Pool(Fix16 x, Fix16 y)
             return;
         }
     }
-    BloodPool& p = sPools[sNextPool];
-    sNextPool = (sNextPool + 1) % kMaxPools;
+    BloodPool& p = sPools[sNextPool % MaxPools()];
+    sNextPool = (sNextPool + 1) % MaxPools();
     p.mX = x.ToFloat();
     p.mY = y.ToFloat();
     p.mBorn = PortFrameLoop::WorldSeconds();
@@ -795,14 +876,17 @@ void DrawGround()
                        static_cast<f32>(pCam->mScreenPxCenterY),
                        static_cast<f32>(pCam->mScreenPxWidth),
                        static_cast<f32>(pCam->mScreenPxHeight)};
-    const ObjectDefinition* pDef = gObjectDefinitions->GetObjectDefinition(kRedSkid);
+    const ObjectDefinition* const pDefs[2] = {gObjectDefinitions->GetObjectDefinition(kRedSkid),
+                                              gObjectDefinitions->GetObjectDefinition(kRedSkidSmall)};
     const sprite_index* pIndex = NULL;
     STexture* pTexture = NULL;
-    s32 cached = 0;
-    // A frame at a time, so that the marks of one texture are drawn at once.
-    for (s32 n = 0; n < 3 * kMaxMarks; n++)
+    s32 cached = -1;
+    // The marks to draw, by their frame and size, so that the marks of one texture are drawn at once.
+    static s16 sLook[8][kMaxMarks];
+    s32 count[8] = {};
+    for (s32 n = 0; n < kMaxMarks; n++)
     {
-        const Mark& m = sMarks[n % kMaxMarks];
+        const Mark& m = sMarks[n];
         // Drawn with the sprites of its height.
         if (m.mBorn <= 0.0 || Layer(m.mZ) != layer)
         {
@@ -812,22 +896,33 @@ void DrawGround()
         const s32 dry = age < kMarkSeconds ? 0 : static_cast<s32>((age - kMarkSeconds) / kDrySeconds) + 1;
         const s32 frame = m.mFrame + dry;
         live = live || frame <= 3 || age < 0.0;
-        if (frame != 1 + n / kMaxMarks || age < 0.0)
+        if (frame <= 3 && age >= 0.0)
+        {
+            const s32 look = frame + (m.mSmall ? 4 : 0);
+            sLook[look][count[look]++] = static_cast<s16>(n);
+        }
+    }
+    for (s32 look = 0, i = 0; look < 8; i < count[look] ? i++ : (look++, i = 0))
+    {
+        if (i >= count[look])
         {
             continue;
         }
+        const Mark& m = sMarks[sLook[look][i]];
+        const f64 age = now - m.mBorn;
         const f32 z = (static_cast<s32>(m.mZ * 64.0f + 0.5f)) / 64.0f;
         const f32 rhw = Rhw(view, z);
         if (OffScreen(view, rhw, m.mX, m.mY))
         {
             continue;
         }
-        if (frame != cached)
+        if (look != cached)
         {
-            const s16 sprite = static_cast<s16>(pDef->mBaseSpriteIdx + frame);
+            const ObjectDefinition* pDef = pDefs[look / 4];
+            const s16 sprite = static_cast<s16>(pDef->mBaseSpriteIdx + look % 4);
             pIndex = SpriteIndex(pDef->mSpriteType, sprite);
             pTexture = gTextureCache_15D8->GetSpriteTexture(pDef->mSpriteType, sprite, palette_types_enum::sprites_2, 0);
-            cached = frame;
+            cached = look;
         }
         // As the game draws a skid object: its sprite's length along the track, centred on the mark, 64 texels a block.
         const f32 hw = pIndex->mWidth / 128.0f, hl = pIndex->mHeight / 128.0f;
