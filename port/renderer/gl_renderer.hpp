@@ -133,6 +133,8 @@ class GLRenderer : public IRenderer
     void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
     void SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint);
     void SetWet(f32 wetness, f32 dryness);
+    void UploadGlass(s32 slot, s32 width, s32 height, const u32* pRgba);
+    void SetGlass(s32 slot);
     void DrawHaze(const RHazeParams& params);
     void AddHeat(const RVertex* pVerts, s32 count, RTexture* pTex, f32 level);
 
@@ -222,6 +224,8 @@ class GLRenderer : public IRenderer
         GLint mSkies, mSkyBlend, mHasWalls; // REFLECTIONS (P22)
         GLint mSunGlint, mEnvTurn; // SUN ON CARS (P19)
         GLint mWet, mBloodDry, mWetLook; // WET BLOOD (P18)
+        GLint mGlass;                    // SHATTERED GLASS (P23)
+        int mGlassSet;                   // BatchDraw::mGlass as last set
         // The uniforms as last set, valid while mEpoch is the renderer's: a program keeps them while others draw.
         u32 mEpoch;
         u32 mState;
@@ -345,11 +349,18 @@ class GLRenderer : public IRenderer
         s32 mSidecarLevels[3];
         // WET BLOOD (SetWet): the draw's wetness in 32nds (steps of 4) and 64 times (its dryness in 8ths + 1), -1 for none; a change starts a new draw.
         s32 mWet;
+        s32 mGlass; // SetGlass
     };
     // The sidecars of pTex that the options use, into a draw's mSidecar and mSidecarLevels.
     void Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const;
     std::vector<BatchDraw> mDraws;
     s32 mWet = -1; // SetWet
+    // SHATTERED GLASS: the cars' textures (UploadGlass), and whether there has been any: the enhanced program from then.
+    static const s32 kGlassSlots = 48;
+    GLuint mGlassTex[kGlassSlots] = {};
+    s32 mGlassW[kGlassSlots] = {}, mGlassH[kGlassSlots] = {}, mGlassLevels[kGlassSlots] = {};
+    s32 mGlass = -1;
+    bool mHasGlass = false;
     // The clips of the draws since the last Flush, applied as they are drawn: a clip change needs no Flush.
     struct BatchClip
     {

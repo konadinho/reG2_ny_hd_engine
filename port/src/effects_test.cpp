@@ -1,3 +1,6 @@
+#include "blood_draw.hpp"
+#include "blood_effects.hpp"
+#include <vector>
 #include "effects_test.hpp"
 
 #include "Car.hpp"
@@ -103,6 +106,8 @@ void Tick()
 {
     static const std::vector<Command> sCommands = Load();
     static u32 sTick;
+    static std::vector<Car*> sSpawned; // the cars of "car", for the commands on one of them
+    static size_t sUse;               // which one: "use:n", else the last spawned
     if (sCommands.empty() || !gGame_0x40 || !gGame_0x40->mLocalPlayer || !gGame_0x40->mLocalPlayer->mPlayerPed)
     {
         return;
@@ -132,6 +137,13 @@ void Tick()
             if (pCar && c.mArgs[4] > 0.0f)
             {
                 pCar->SetCarRemap(static_cast<u8>(c.mArgs[4] - 1.0f));
+            }
+            if (pCar)
+            {
+                sUse = sSpawned.size();
+                sSpawned.push_back(pCar);
+                fprintf(stderr, "FX_TEST: car %u model %d sprite %d at %p instance %d\n", static_cast<u32>(sUse), model, pCar->mCarSprite->mTypeSpriteIdx,
+                        static_cast<void*>(pCar), pCar->mCarSprite->mInstanceId);
             }
         }
         else if (c.mName == "kill")
@@ -172,6 +184,76 @@ void Tick()
                 pBullet->SetDamageOwner(pPlayer->get_ped_ref_idx());
                 pBullet->SetMovementVector(Fix16_Point(Fix16(0), Fix16(0)));
             }
+        }
+        else if (c.mName == "use" && static_cast<size_t>(c.mArgs[0]) < sSpawned.size())
+        {
+            sUse = static_cast<size_t>(c.mArgs[0]);
+        }
+        else if (c.mName == "repair" && sUse < sSpawned.size())
+        {
+            sSpawned[sUse]->RepairDamage();
+        }
+        else if (c.mName == "wreck" && sUse < sSpawned.size())
+        {
+            sSpawned[sUse]->StartWreckCountdown();
+        }
+        else if (c.mName == "turn" && sUse < sSpawned.size()) // turn:degrees
+        {
+            sSpawned[sUse]->mCarSprite->set_angle(Ang16(static_cast<s16>(c.mArgs[0] * 4)));
+        }
+        else if (c.mName == "doors" && sUse < sSpawned.size())
+        {
+            sSpawned[sUse]->OpenAllDoors();
+            fprintf(stderr, "FX_TEST: tick %u doors opening, %d of them\n", sTick, sSpawned[sUse]->GetDoorCount());
+        }
+        else if (c.mName == "remove" && sUse < sSpawned.size()) // its slot free for the next car
+        {
+            sSpawned[sUse]->SetDespawn3IfNot5_421490(); // as the game despawns one
+        }
+        else if (c.mName == "bloody") // bloody:x:y, a ped there hit hard by the car in use
+        {
+            Ped* pPed = gPedManager->SpawnPedAt(x, y, pPlayer->get_cam_z(), 0, Ang16(0));
+            if (pPed && pPed->mGameObject && sUse < sSpawned.size())
+            {
+                pPed->SetPedType(ped_type::dummy_3);
+                PortBloodEffects::Hit(sSpawned[sUse], pPed->mGameObject, Fix16_Point(Fix16(2), Fix16(2)));
+                pPed->Kill();
+            }
+        }
+        else if (c.mName == "armour" && sUse < sSpawned.size())
+        {
+            sSpawned[sUse]->SetBulletproof();
+        }
+        // hit:side:along:model, a bullet into the car in use from its front (0), back (1), left (2) or right (3), "along"
+        // 8-bit texels off the middle of that side.
+        else if (c.mName == "hit" && sUse < sSpawned.size())
+        {
+            const Sprite* pSprite = sSpawned[sUse]->mCarSprite;
+            const sprite_index* pIndex = PortBloodDraw::SpriteIndex(pSprite->mSpriteTypeEnum, pSprite->mTypeSpriteIdx);
+            const s32 side = static_cast<s32>(c.mArgs[0]);
+            const f32 end = pIndex->mHeight * 0.375f, flank = pIndex->mWidth * 0.21f, along = c.mArgs[1];
+            const f32 lx = side < 2 ? along : (side == 2 ? flank : -flank);
+            const f32 ly = side < 2 ? (side == 0 ? end : -end) : along;
+            const f32 sin = Ang16::sine(pSprite->mRotation).ToFloat(), cos = Ang16::cosine(pSprite->mRotation).ToFloat();
+            const f32 bx = pSprite->mXy.x.ToFloat() + (lx * cos + ly * sin) / 64.0f;
+            const f32 by = pSprite->mXy.y.ToFloat() + (-lx * sin + ly * cos) / 64.0f;
+            static const s32 kWay[4] = {180, 0, 270, 90};
+            const s32 degrees = (pSprite->mRotation.rValue / 4 + kWay[side & 3]) % 360;
+            Object* pBullet = gObject_5C->NewPhysicsObj(static_cast<s32>(c.mArgs[2]), Fix16(bx), Fix16(by), pPlayer->get_cam_z(),
+                                                        Ang16(static_cast<s16>(degrees * 4)));
+            if (pBullet)
+            {
+                if (!pPlayer->mPedRefIdx)
+                {
+                    pPlayer->mPedRefIdx = gPedRefTable_7F8->AllocForPed(pPlayer->mId);
+                }
+                pBullet->SetDamageOwner(pPlayer->get_ped_ref_idx());
+                pBullet->SetMovementVector(Fix16_Point(Fix16(0), Fix16(0)));
+            }
+        }
+        else if (c.mName == "mask" && sUse < sSpawned.size())
+        {
+            fprintf(stderr, "FX_TEST: tick %u art mask %08x\n", sTick, sSpawned[sUse]->mDamagedAreas.m_var);
         }
         else if (c.mName == "blast")
         {

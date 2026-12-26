@@ -32,6 +32,7 @@
 #if defined(GTA2_PORT)
 // Port: SHADOWS SOFT, the day and night cycle, TWIN STICK's strafe legs, HEAT HAZE's flames and BLOOD EFFECTS.
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/glass.hpp"
 #include "../port/src/gore.hpp"
 #include "../port/src/gibs.hpp"
 #include "../port/src/wet_blood.hpp"
@@ -1385,11 +1386,14 @@ void Sprite::Draw()
     PortHeatHaze::HeatSprite(this);
     // Port: WET BLOOD, a fresh pool of blood shines.
     PortWetBlood::Begin(this);
+    // Port: SHATTERED GLASS, a car's broken windows in its own quad.
+    PortGlass::Begin(this);
     // Port: TWIN STICK strafe legs, the player's walk drawn with the legs toward the move and the torso at the aim.
     if (!PortTwinStick::DrawLegs(this, pTexture, Sprite::ComputeDrawFlags(), gSpriteVerts, 8))
 #endif
     pgbh_DrawQuad(Sprite::ComputeDrawFlags(), pTexture, gSpriteVerts, 255);
 #if defined(GTA2_PORT)
+    PortGlass::End();
     PortWetBlood::End();
 #if defined(GTA2_PORT_SDL)
     port_SetDrawSubFrame(0);

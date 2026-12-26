@@ -134,6 +134,10 @@ class IRenderer
     // WET BLOOD (P18): the draws that follow are wet blood, their sheen times wetness 0..1 and their colour
     // dried by dryness 0..1 (below 0: no blood, only matte); wetness below 0 for none (the default: every other draw is as before).
     virtual void SetWet(f32 wetness, f32 dryness) { (void)wetness, (void)dryness; }
+    // SHATTERED GLASS (P23): a car's broken glass, W x 2H texels (the glass over its sprite, then in red how much of
+    // its gloss is left), and the slot the following draws take it from, below 0 for none.
+    virtual void UploadGlass(s32 slot, s32 width, s32 height, const u32* pRgba) { (void)slot, (void)width, (void)height, (void)pRgba; }
+    virtual void SetGlass(s32 slot) { (void)slot; }
 
     // Stats exposed through gbh_GetGlobals.
     virtual u32 GetDrawCallCount() const = 0;

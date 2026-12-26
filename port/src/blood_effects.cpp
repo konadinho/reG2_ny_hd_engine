@@ -1,4 +1,5 @@
 #include "blood_effects.hpp"
+#include "glass.hpp"
 #include "blood_draw.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
@@ -843,6 +844,7 @@ void DrawGround()
 {
     const s32 layer = sGroundLayer;
     sGroundLayer = -1;
+    PortGlass::DrawGround(layer); // SHATTERED GLASS: its shards lie at the same place in the map's draw
     if (layer < 0 || !PortSettings::BloodEffects() || !bDo_blood || !gObjectDefinitions || !gViewCamera ||
         !(sLayersUsed & 1u << layer))
     {

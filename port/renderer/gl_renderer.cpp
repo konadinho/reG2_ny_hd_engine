@@ -177,6 +177,8 @@ const char* kSceneFS =
     "uniform float uNight;\n"
     "uniform sampler2D uGloss;\n"
     "uniform int uHasGloss;\n"
+    "uniform int uGlass;\n" // SHATTERED GLASS (P23): the car's broken glass in uGlassTex
+    "uniform sampler2D uGlassTex;\n"
     "uniform float uWet;\n"
     "uniform float uBloodDry;\n" // 0 fresh, 1 at the end of the blood's stay, below 0 not blood
     "uniform float uWetLook;\n"  // WET LOOK, 1 at its 25
@@ -526,6 +528,16 @@ const char* kSceneFS =
     "            gNorm = normalize(vec3(tU * nxy.x + tV * nxy.y, nz));\n"
     "        }\n"
     "    }\n"
+    // SHATTERED GLASS (P23): the glass over the car's colour (the texture's upper half), and in the lower half's red how
+    // much of its gloss is left: less on a cracked pane, none in a hole.
+    "    float glassKeep = 1.0;\n"
+    "    if (uGlass != 0)\n"
+    "    {\n"
+    "        vec4 g = texture(uGlassTex, vec2(uv.x, uv.y * 0.5));\n"
+    "        glassKeep = texture(uGlassTex, vec2(uv.x, uv.y * 0.5 + 0.5)).r;\n"
+    "        t.rgb = mix(t.rgb, g.rgb, g.a);\n"
+    "        gGloss.r *= glassKeep;\n"
+    "    }\n"
     "    vec4 c = vCol;\n"
     // A tinted particle is alpha blended: where its texture is transparent it changes no target.
     "    if (vLit > 1.5 && t.a == 0.0) discard;\n"
@@ -598,6 +610,7 @@ const char* kSceneFS =
     "        vec4 nSample = texture(uNormal, uv);\n"
     "        float nCov = nSample.a;\n"
     "        float glossW = (uHasGloss != 0) ? gGloss.r : (nCov * 0.72);\n"
+    "        if (uGlass != 0 && uHasGloss == 0) glossW *= glassKeep;\n"
     "        float detN = uvDx.x * uvDy.y - uvDx.y * uvDy.x;\n"
     "        if (nCov > 0.05 && glossW > 0.01 && abs(detN) > 1e-10)\n"
     "        {\n"
@@ -631,6 +644,7 @@ const char* kSceneFS =
     "        vec4 nSample = texture(uNormal, uv);\n"
     "        float nCov = nSample.a;\n"
     "        float glossW = (uHasGloss != 0) ? gGloss.r : (nCov * 0.72);\n"
+    "        if (uGlass != 0 && uHasGloss == 0) glossW *= glassKeep;\n"
     "        float detN = uvDx.x * uvDy.y - uvDx.y * uvDy.x;\n"
     "        if (nCov > 0.05 && glossW > 0.01 && abs(detN) > 1e-10)\n"
     "        {\n"
@@ -824,6 +838,7 @@ const s32 kComposeShadowUnit = 12;
 // REFLECTIONS set to FULL (UploadSkies, SetWalls).
 const s32 kSkyUnit = 13;
 const s32 kWallUnit = 14;
+const s32 kGlassUnit = 15;
 const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
 const u32 kStateUnlit = 1u << 30;  // no per pixel lighting (RVertex::lit 0): the enhanced program without it
 const u32 kStateNoBeam = 1u << 29; // per pixel lighting without beams in RVertex::lights: the program without them
@@ -1097,6 +1112,7 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         sp.mHasEmissive = gl.glGetUniformLocation(sp.mId, "uHasEmissive");
         sp.mHasGloss = gl.glGetUniformLocation(sp.mId, "uHasGloss");
         sp.mWet = gl.glGetUniformLocation(sp.mId, "uWet");
+        sp.mGlass = gl.glGetUniformLocation(sp.mId, "uGlass");
         sp.mBloodDry = gl.glGetUniformLocation(sp.mId, "uBloodDry");
         sp.mWetLook = gl.glGetUniformLocation(sp.mId, "uWetLook");
         sp.mHasNormal = gl.glGetUniformLocation(sp.mId, "uHasNormal");
@@ -1143,6 +1159,7 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
             gl.glUniform1i(gl.glGetUniformLocation(prog, "uSunSpans"), kSunUnit);
             gl.glUniform1i(gl.glGetUniformLocation(prog, "uSkies"), kSkyUnit);
             gl.glUniform1i(gl.glGetUniformLocation(prog, "uWalls"), kWallUnit);
+            gl.glUniform1i(gl.glGetUniformLocation(prog, "uGlassTex"), kGlassUnit);
         }
         CreateLightGrid();
     }
@@ -2675,6 +2692,7 @@ void GLRenderer::ApplyState(u32 state, int smooth)
         gl.glUniform1i(sp.mSunDebug, sSunDebug ? atoi(sSunDebug) : 0);
         sp.mSidecarsSet = -1;
         sp.mWetSet = -2;
+        sp.mGlassSet = -2;
     }
     if (!fresh && state == sp.mState)
     {
@@ -2760,10 +2778,10 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
     s32 sidecarLevels[3];
     Sidecars(pTex, sidecars, sidecarLevels);
     if (mDraws.empty() || id != mBatchTex || state != mBatchState || mDraws.back().mClip != mBatchClip ||
-        memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet)
+        memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet || mDraws.back().mGlass != mGlass)
     {
         const BatchDraw draw = {(s32)mBatch.size(), 0, id, pTex ? pTex->mLevels : 1, state, mBatchClip,
-                                {sidecars[0], sidecars[1], sidecars[2]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2]}, mWet};
+                                {sidecars[0], sidecars[1], sidecars[2]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2]}, mWet, mGlass};
         mDraws.push_back(draw);
         mBatchTex = id;
         mBatchState = state;
@@ -2821,6 +2839,26 @@ int GLRenderer::EnhancedVariant(u32 state)
     return (state & kStateNoBeam) ? kSceneNoBeam : kSceneEnhanced;
 }
 
+// SHATTERED GLASS (P23). The pending draws go first: one of them may sample the slot.
+void GLRenderer::UploadGlass(s32 slot, s32 width, s32 height, const u32* pRgba)
+{
+    if (!mReady || slot < 0 || slot >= kGlassSlots)
+    {
+        return;
+    }
+    Flush();
+    gl.glActiveTexture(GL_TEXTURE0 + kGlassUnit);
+    UploadTexture2D(&mGlassTex[slot], &mGlassW[slot], &mGlassH[slot], &mGlassLevels[slot], width, height, pRgba, RMIP_ALPHA);
+    gl.glActiveTexture(GL_TEXTURE0);
+    mHasGlass = true;
+    mStateValid = false;
+}
+
+void GLRenderer::SetGlass(s32 slot)
+{
+    mGlass = slot >= 0 && slot < kGlassSlots && mGlassTex[slot] ? slot : -1;
+}
+
 void GLRenderer::Flush()
 {
     if (mBatch.empty() || !mReady)
@@ -2829,7 +2867,7 @@ void GLRenderer::Flush()
         return;
     }
     const bool enhanced = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive ||
-                                       mOptions.mSpriteSpecular || mOptions.Normals() || (mSunVolume && mSunShare > 0.0f));
+                                       mOptions.mSpriteSpecular || mOptions.Normals() || (mSunVolume && mSunShare > 0.0f) || mHasGlass);
     const int scene = enhanced ? kSceneEnhanced : kSceneFaithful;
     if (scene != mActiveScene)
     {
@@ -2888,6 +2926,18 @@ void GLRenderer::Flush()
                 sp.mWetSet = d.mWet;
                 gl.glUniform1f(sp.mWet, d.mWet < 0 ? -1.0f : (d.mWet & 63) / 32.0f);
                 gl.glUniform1f(sp.mBloodDry, d.mWet < 0 ? -1.0f : ((d.mWet >> 6) - 1) / 8.0f);
+            }
+            if (d.mGlass != sp.mGlassSet)
+            {
+                sp.mGlassSet = d.mGlass;
+                gl.glUniform1i(sp.mGlass, d.mGlass >= 0 ? 1 : 0);
+            }
+            if (d.mGlass >= 0)
+            {
+                gl.glActiveTexture(GL_TEXTURE0 + kGlassUnit);
+                gl.glBindTexture(GL_TEXTURE_2D, mGlassTex[d.mGlass]);
+                gl.glBindSampler(kGlassUnit, mSamplerLinear);
+                gl.glActiveTexture(GL_TEXTURE0);
             }
             static const s32 kSidecarUnits[3] = {kEmissiveUnit, kGlossUnit, kNormalUnit};
             for (int k = 0; k < 3; k++)

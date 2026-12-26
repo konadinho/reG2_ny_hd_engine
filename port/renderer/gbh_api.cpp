@@ -3402,6 +3402,52 @@ void port_PreloadTexture(STexture* pTexture)
     gPreload.push_back(pTexture);
 }
 
+// SHATTERED GLASS (port/src/glass.cpp): a car sprite's own art of the game's style, data/hires/<style>/sprite_NNNN
+// + suffix + .png; false with HD TEXTURES off or without the file.
+bool port_LoadHiresSidecar(u16 spriteIdx, const char* pSuffix, std::vector<u32>* pOut, s32* pW, s32* pH)
+{
+    if (!gHiresTextures || !gGameStyleCache)
+    {
+        return false;
+    }
+    auto it = gHiresBanks.find(gGameStyleCache);
+    if (it == gHiresBanks.end() || it->second.mStyle.empty())
+    {
+        return false;
+    }
+    char path[256];
+    snprintf(path, sizeof(path), "data/hires/%s/sprite_%04u%s.png", it->second.mStyle.c_str(), (unsigned)spriteIdx, pSuffix);
+    return LoadPngRgba(path, pOut, pW, pH);
+}
+
+// Changes when the art behind a sprite may have (a style loaded, HD TEXTURES).
+u32 port_HiresStyleEpoch()
+{
+    return gTextureEpoch;
+}
+
+// The broken glass of the car about to be drawn (slot below 0: none again), uploaded when its version changes.
+void port_SetGlass(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version)
+{
+    static u32 sVersions[48];
+    static IRenderer* spOwner;
+    if (!gRenderer)
+    {
+        return;
+    }
+    if (spOwner != gRenderer)
+    {
+        memset(sVersions, 0, sizeof(sVersions));
+        spOwner = gRenderer;
+    }
+    if (slot >= 0 && slot < 48 && sVersions[slot] != version)
+    {
+        gRenderer->UploadGlass(slot, width, height, pRgba);
+        sVersions[slot] = version;
+    }
+    gRenderer->SetGlass(slot);
+}
+
 // Quads of a particle texture uploaded from pRgba (RGBA8, top row first) the first time and again when its version
 // changes: per quad, four corners of
 // x, y (screen), u, v and the world position x, y, z in blocks; a colour (ARGB) each. Alpha blended in that colour,

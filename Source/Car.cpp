@@ -6,6 +6,8 @@
 #include "../port/src/rumble.hpp"
 // Port: BLOOD EFFECTS, washed off with the damage (RepairDamage).
 #include "../port/src/blood_effects.hpp"
+// Port: SHATTERED GLASS, drawn only (HandleCarHitByObject, RepairDamage, the wreck).
+#include "../port/src/glass.hpp"
 // Modified for nyc1999 (2026-12-14): optional car light and siren overrides from data/car_lights.ini.
 #include "../port/src/lights.hpp"
 #endif
@@ -3572,6 +3574,7 @@ void Car::RepairDamage()
 #if defined(GTA2_PORT)
     // Port: BLOOD EFFECTS, a repaired car (a respray, a script) is clean too.
     PortBloodEffects::Clean(this);
+    PortGlass::Clean(this);
 #endif
 }
 
@@ -4142,6 +4145,11 @@ bool Car::HandleCarHitByObject(Object* pObj)
             this->mExploderTimer = 50;
         }
     }
+
+#if defined(GTA2_PORT)
+    // Port: SHATTERED GLASS, the window a bullet meets (drawn only).
+    PortGlass::Hit(this, pObj);
+#endif
 
     gScriptManager->RecordWeaponHit(mCarId, pObj->mModel, 0);
 
@@ -4804,6 +4812,9 @@ void Car::TurnToWreck()
     PrepareForExplosion();
     ClearHorn();
     SpawnFire();
+#if defined(GTA2_PORT)
+    PortGlass::Clean(this);
+#endif
 }
 
 MATCH_FUNC(0x441380)
@@ -4813,6 +4824,9 @@ void Car::StartWreckCountdown()
     {
         SetEngineDamaged();
         this->mWreckCountdown = 50;
+#if defined(GTA2_PORT)
+        PortGlass::Clean(this);
+#endif
     }
 }
 

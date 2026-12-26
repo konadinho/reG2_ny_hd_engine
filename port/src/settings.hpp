@@ -90,6 +90,7 @@ enum Id
     kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
     kGoreLevel,     // how much more blood than the game's, 0 to 3 (gore.hpp)
     kWetLook,       // how strong WET BLOOD's sheen is, 0 to 100
+    kShatteredGlass, // shot car windows crack, then shatter (glass.hpp)
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -169,6 +170,7 @@ bool GunEffects();
 bool BloodEffects();
 // BLOOD SKIDS: how much blood a tyre carries sets its track's length, and a slide draws it red; needs BLOOD EFFECTS.
 bool BloodSkids();
+bool ShatteredGlass();
 // GORE LEVEL, 0 to 3: 0 the game's blood; needs BLOOD.
 s32 GoreLevel();
 // SUN ON CARS, or REFLECTIONS set to FULL, which has it in it.
