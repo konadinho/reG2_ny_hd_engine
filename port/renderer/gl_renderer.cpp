@@ -348,16 +348,17 @@ const char* kSceneFS =
     "{\n"
     "    return mix(vec3(1.0, 0.784, 0.565), vec3(1.0, 0.957, 0.878), smoothstep(0.21, 0.70, uSunDir.z));\n"
     "}\n"
-    // SUN ON CARS (P19): the sun's highlight on a glossy surface of normal n seen from straight above, small and sharp on
-    // glass and chrome, broad and soft on paint. spread is the length of the normal the mask's mipmap averaged: where it
-    // is short the surface is rough at this size, and the highlight wider and weaker (Toksvig), so that it does not
-    // shimmer.
-    "vec3 SunHighlight(vec3 n, float spread, float gloss, float glass)\n"
+    // SUN ON CARS (P19): the sun's highlight on a glossy surface of normal n seen from straight above: the clear coat's
+    // or the glass's small sharp glint, and on paint a wide, faint glow under it in the paint's own colour (base). spread
+    // is the length of the normal the mask's mipmap averaged: where it is short the surface is rough at this size, and
+    // the glint wider and weaker (Toksvig), so that it does not shimmer.
+    "vec3 SunHighlight(vec3 n, float spread, float gloss, float glass, vec3 base)\n"
     "{\n"
-    "    float sharp = mix(26.0, 60.0, glass);\n"
+    "    float sharp = mix(90.0, 220.0, glass);\n"
     "    float soft = sharp * spread / (spread + sharp * (1.0 - spread));\n"
     "    float ndh = max(dot(n, normalize(uSunDir + vec3(0.0, 0.0, 1.0))), 0.0);\n"
-    "    return SunColour() * (mix(0.75, 1.25, glass) * gloss * (1.0 + soft) / (1.0 + sharp) * pow(ndh, soft));\n"
+    "    float tight = mix(0.95, 1.30, glass) * (1.0 + soft) / (1.0 + sharp) * pow(ndh, soft);\n"
+    "    return SunColour() * gloss * (vec3(tight) + base * (0.55 * (1.0 - glass) * pow(ndh, 9.0)));\n"
     "}\n"
     // REFLECTIONS set to FULL (P22): what a surface of normal n mirrors to an eye straight above it. The hour's sky, as
     // much of it as is open above; below the roofs of the buildings within three blocks, their walls' mean colour in the
@@ -368,8 +369,10 @@ const char* kSceneFS =
     "    float turn = abs(r.x) + abs(r.y) > 1e-5 ? atan(r.y, r.x) * 0.15915494 : 0.0;\n"
     "    float up = asin(clamp(r.z, -0.9999, 0.9999)) * 0.63661977;\n"
     "    float v = 0.5 - up * 0.5;\n"
-    "    vec3 sky = textureLod(uSkies, vec3(turn + uSky.y, v, uSky.x), 1.5).rgb;\n"
-    "    if (uSkyBlend > 0.0) sky = mix(sky, textureLod(uSkies, vec3(turn + uSky.w, v, uSky.z), 1.5).rgb, uSkyBlend);\n"
+    // Straight up the picture's columns meet: the nearer to it, the wider the read, or a flat roof shows them as wedges.
+    "    float lod = max(1.5, 0.5 - 2.0 * log2(clamp(length(r.xy), 0.05, 1.0)));\n"
+    "    vec3 sky = textureLod(uSkies, vec3(turn + uSky.y, v, uSky.x), lod).rgb;\n"
+    "    if (uSkyBlend > 0.0) sky = mix(sky, textureLod(uSkies, vec3(turn + uSky.w, v, uSky.z), lod).rgb, uSkyBlend);\n"
     "    float open = uAo > 0.0 ? 1.0 - 0.7 * textureLod(uAoUp, (vWorld * 2.0 + 0.5) / uAoGrid, 0.0).r : 1.0;\n"
     "    sky *= open * mix(0.60, 1.0, sunVis);\n"
     "    if (uHasWalls == 0) return sky;\n"
@@ -610,25 +613,22 @@ const char* kSceneFS =
     "            float nz = max((nSample.z - 128.0 / 255.0) * (255.0 / 127.0), 0.05);\n"
     "            vec3 worldN = normalize(vec3(tU * nxy.x + tV * nxy.y, nz));\n"
     "            float glass = smoothstep(0.58, 0.95, glossW);\n"
-    // The gloss mask's normals, as steep as the normal mask's: smooth, with the body's creases, where the normal
-    // mask has flat patches across paint.
-    "            vec3 smoothN = uHasGloss != 0 ? normalize(mix(vec3(gNorm.xy * 1.6, gNorm.z), mix(gNorm, worldN, 0.4), glass)) : worldN;\n"
     "            bool full = uDayReflections == 2;\n"
     "            if (dayReflActive)\n"
     "            {\n"
     // FULL is on by night too, where its sky and walls are dark.
     "            float reflShare = full ? mix(0.55, 1.0, dayShare) : dayShare;\n"
-    "            if (full) worldN = smoothN;\n"
     "            vec3 refl = reflect(vec3(0.0, 0.0, -1.0), worldN);\n"
     "            float az = (abs(refl.x) + abs(refl.y) > 1e-5) ? atan(refl.y, refl.x) : 0.0;\n"
     // With SUN ON CARS the sky stands still: its brightest part is where the sun is, and a car in shade mirrors less.
     "            float envU = az * 0.15915494 + 0.5 + (glint ? uEnvTurn : vWorld.x * 0.065 + vWorld.y * 0.045);\n"
     "            float envV = 0.5 - asin(clamp(refl.z, -0.9999, 0.9999)) * 0.31830989;\n"
-    "            vec3 envCol = full ? Mirrored(worldN, sunVis) : textureLod(uDayEnv, vec2(envU, envV), 0.60).rgb;\n"
+    "            vec3 envCol = full ? Mirrored(worldN, sunVis) : textureLod(uDayEnv, vec2(envU, envV), max(0.60, 0.5 - 2.0 * log2(clamp(length(refl.xy), 0.05, 1.0)))).rgb;\n"
     "            if (glint && !full) envCol *= mix(0.60, 1.0, sunVis);\n"
     "            float fresnel = 0.52 + 0.48 * pow(1.0 - clamp(worldN.z, 0.0, 1.0), 1.25);\n"
-    "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * reflShare * nCov, 0.0, 0.72);\n"
-    "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * reflShare * nCov * t.a;\n"
+    // From above glass is darker than the paint: a dark cabin behind a few per cent of sky, until it catches the sun.
+    "            float mixW = clamp(glossW * (0.40 + 0.04 * glass) * fresnel * reflShare * nCov, 0.0, 0.72);\n"
+    "            float sheenStr = glossW * (0.12 - 0.05 * glass) * fresnel * reflShare * nCov * t.a;\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
     "            float headroom = max(0.95 - basePeak, 0.0);\n"
     "            vec3 mixed = mix(oColor.rgb, envCol, mixW);\n"
@@ -639,7 +639,7 @@ const char* kSceneFS =
     "            if (glint && sunVis > 0.0)\n"
     "            {\n"
     // Added to what is left below white, so that white paint and chrome keep their shape.
-    "                vec3 light = min(SunHighlight(smoothN, min(length(vec3(nxy, nSample.z * 2.0 - 1.0)), 1.0), glossW, glass), vec3(1.0)) * (uSunGlint * sunVis * nCov * t.a);\n"
+    "                vec3 light = min(SunHighlight(worldN, min(length(vec3(nxy, nSample.z * 2.0 - 1.0)), 1.0), glossW, glass, oColor.rgb), vec3(1.0)) * (uSunGlint * sunVis * nCov * t.a);\n"
     "                oColor.rgb += light * max(vec3(0.97) - oColor.rgb, vec3(0.0));\n"
     "                glintGlow = max(light - 0.35, vec3(0.0)) * 0.20;\n"
     "            }\n"
