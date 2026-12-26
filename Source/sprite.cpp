@@ -1199,6 +1199,11 @@ void Sprite::Draw()
     {
         return;
     }
+    // Port: GORE LEVEL, a pool of blood the port draws itself, running out and soaking in.
+    if (PortGore::Covers(this))
+    {
+        return;
+    }
 #endif
     if (mZoom != 0)
     {

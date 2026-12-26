@@ -42,7 +42,9 @@ struct Mark
     f32 mX, mY, mZ, mAngle; // its middle, and the angle of its length on the ground
     f32 mLength, mWidth; // in blocks
     s32 mShape;
-    f64 mBorn;
+    f64 mBorn; // when it lands
+    f32 mFromX, mFromY; // where it was thrown from, mFlight seconds before
+    f32 mFlight;
 };
 const s32 kMaxSplatter = 768, kMaxDrops = 512;
 struct Ring
@@ -55,6 +57,9 @@ Ring sSplatter = {sSplatterMarks, kMaxSplatter, 0}, sDrops = {sDropMarks, kMaxDr
 // As the tyre tracks: they stay, then fade as they dry.
 const f64 kMarkSeconds = 20.0, kDrySeconds = 6.0;
 const u32 kGroundAlpha = 0xE0;
+// A drop bursts open as it lands, then seeps on; the ground takes some of it, and shows through.
+const f32 kBurstSeconds = 0.13f, kSeepSeconds = 1.8f;
+const f32 kSoaked = 0.3f;
 
 // Marks on walls: on a face of a block, u along it from its lower x or y, v up it, both in blocks.
 enum
@@ -94,6 +99,8 @@ Body sBodies[kMaxBodies];
 s32 sNextBody;
 const f64 kPoolSeconds = 800 / 30.0, kPoolFade = 4.0;
 const f64 kSmearAgain = 1.0;
+
+const s32 kNumLobes = 3; // it runs out unevenly: the pool, and two more parts of it, later
 
 // What hit each ped last, its bleeding and the blood on its sprite.
 enum
@@ -156,6 +163,17 @@ s32 Level()
     return !gPortNoDraw && bDo_blood && gMap_0x370 && gObjectDefinitions ? PortSettings::GoreLevel() : 0;
 }
 
+f32 Unit(f32 v)
+{
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+f32 Smooth(f32 t)
+{
+    const f32 u = Unit(t);
+    return u * u * (3.0f - 2.0f * u);
+}
+
 const gmp_block_info* AnyBlock(s32 x, s32 y, s32 z)
 {
     if (x < 0 || x > 255 || y < 0 || y > 255 || z < 0 || z > 7)
@@ -190,7 +208,8 @@ bool Floor(f32 x, f32 y, f32 z)
     return fabsf(z - bz) < 0.1f && !Block(bx, by, bz) && pUnder && !IS_GRADIENT_SLOPE(pUnder->mSlopeType);
 }
 
-void Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width)
+// Thrown from (fromX, fromY) it lands flight seconds from now; without, it lies there at once.
+void Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32 flight = 0.0f, f32 fromX = 0.0f, f32 fromY = 0.0f)
 {
     if (!Floor(x, y, z))
     {
@@ -215,7 +234,10 @@ void Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width)
     m.mLength = length;
     m.mWidth = width;
     m.mShape = static_cast<s32>(Random() * kNumDropShapes);
-    m.mBorn = now;
+    m.mBorn = now + flight;
+    m.mFlight = flight;
+    m.mFromX = fromX;
+    m.mFromY = fromY;
 }
 
 // The wall in the way from (x, y) toward (dx, dy), a unit vector, no further than reach: how far it is, or -1.
@@ -251,7 +273,7 @@ f32 WallAhead(f32 x, f32 y, s32 z, f32 dx, f32 dy, f32 reach, WallMark* pMark)
     return -1.0f;
 }
 
-void MarkWall(const WallMark& at, f32 v, f32 width, f32 height)
+void MarkWall(const WallMark& at, f32 v, f32 width, f32 height, f32 flight)
 {
     WallMark& m = sWalls[sNextWall];
     sNextWall = (sNextWall + 1) % kMaxWallMarks;
@@ -263,7 +285,7 @@ void MarkWall(const WallMark& at, f32 v, f32 width, f32 height)
     m.mWidth = width;
     m.mHeight = height;
     m.mShape = static_cast<s32>(Random() * kNumDropShapes);
-    m.mBorn = sLastWall = Now();
+    m.mBorn = sLastWall = Now() + flight;
 }
 
 // Blood thrown from (x, y, z) toward the angle, within fan either side of it: count drops as far as reach, the near ones
@@ -281,16 +303,18 @@ void Spray(f32 x, f32 y, f32 z, f32 angle, f32 fan, s32 count, f32 reach, f32 si
         const f32 width = size * (1.0f - 0.72f * t) * (0.75f + 0.5f * Random());
         const f32 length = width * (1.15f + 1.3f * t);
         WallMark mark = {};
+        // The near ones first.
+        const f32 speed = 3.2f + 2.2f * Random(); // blocks a second
         const f32 wall = WallAhead(x, y, bz, dx, dy, d + length * 0.5f, &mark);
         if (wall < 0.0f)
         {
-            Lay(&sSplatter, x + dx * d, y + dy * d, z, a, length, width);
+            Lay(&sSplatter, x + dx * d, y + dy * d, z, a, length, width, 0.03f + d / speed, x, y);
         }
         else if (walls && wall <= kWallReach + 0.1f)
         {
             // Higher and wider the longer it flew, some of it running down.
             const f32 tall = width * (0.9f + (Random() < 0.35f ? 1.8f : 0.4f) * Random());
-            MarkWall(mark, kHitHeight + 0.22f * Around(), width, tall);
+            MarkWall(mark, kHitHeight + 0.22f * Around(), width, tall, 0.03f + wall / speed);
         }
     }
 }
@@ -352,11 +376,6 @@ f32 Ground(f32 x, f32 y, f32 z)
         }
     }
     return 0.0f;
-}
-
-f32 Unit(f32 v)
-{
-    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
 void SetHit(Wound* pW, s32 hit, f32 dx, f32 dy, f32 force, f32 fan)
@@ -442,6 +461,59 @@ void DrawFlat(const View& view, const Look& look, f32 x, f32 y, f32 z, f32 angle
     DrawMark(look, gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * alpha), colour);
 }
 
+void DrawSplatter(const View& view, const Look& look, const Mark& m, f64 now)
+{
+    const f32 age = static_cast<f32>(now - m.mBorn);
+    const u32 colour = PortWetBlood::Mark(age);
+    if (age < 0.0f)
+    {
+        // In the air, in an arc, drawn out along its way.
+        const f32 t = Unit(1.0f + age / m.mFlight);
+        const f32 width = m.mWidth * 0.4f < 0.05f ? m.mWidth * 0.4f : 0.05f;
+        DrawFlat(view, look, m.mFromX + (m.mX - m.mFromX) * t, m.mFromY + (m.mY - m.mFromY) * t, m.mZ + 0.9f * t * (1.0f - t), m.mAngle,
+                 width * 2.4f, width, 1.0f, colour);
+        return;
+    }
+    // It opens from where it hit, on along its way.
+    const f32 shut = 1.0f - Unit(age / kBurstSeconds);
+    const f32 burst = 1.0f - shut * shut * shut;
+    const f32 seep = 1.0f - 0.16f * expf(-age / kSeepSeconds);
+    const f32 length = m.mLength * (0.3f + 0.7f * burst) * seep, width = m.mWidth * (0.4f + 0.6f * burst) * seep;
+    const f32 back = (length - m.mLength) * 0.5f;
+    DrawFlat(view, look, m.mX + cosf(m.mAngle) * back, m.mY + sinf(m.mAngle) * back, m.mZ, m.mAngle, length, width,
+             Left(age) * (1.0f - kSoaked * Smooth((age - 0.5f) / 9.0f)), colour);
+}
+
+// A pool: a spot that runs out quickly at first, then slowly, over a damp edge that creeps on as the ground takes it.
+void DrawPool(const View& view, const Look& look, const Body& b, f32 age)
+{
+    const f32 left = Unit((static_cast<f32>(kPoolSeconds) - age) / static_cast<f32>(kPoolFade));
+    PortWetBlood::Body(age);
+    const f32 damp = Smooth((age - 0.5f * b.mSpread) / 8.0f);
+    if (damp > 0.0f)
+    {
+        // Fainter outward.
+        for (s32 i = 0; i < 3; i++)
+        {
+            const f32 size = b.mSize * (0.95f + (0.4f - 0.12f * i) * damp);
+            DrawFlat(view, look, b.mX, b.mY, b.mZ, b.mAngle + 0.7f + 1.3f * i, size, size, 0.15f * damp * left, 0x907070);
+        }
+    }
+    const f32 alpha = left * (1.0f - kSoaked * Smooth((age - b.mSpread) / 12.0f));
+    for (s32 i = kNumLobes - 1; i >= 0; i--)
+    {
+        const f32 t = age - 0.3f * i * b.mSpread;
+        if (t <= 0.0f)
+        {
+            continue;
+        }
+        const f32 grown = 1.0f - expf(-t / b.mSpread);
+        const f32 size = b.mSize * (i ? 0.6f : 1.0f) * (0.1f + 0.9f * grown);
+        const f32 way = b.mAngle + 2.3f * i, off = i ? 0.27f * b.mSize * (0.5f + 0.5f * grown) : 0.0f;
+        DrawFlat(view, look, b.mX + cosf(way) * off, b.mY + sinf(way) * off, b.mZ, b.mAngle + 1.9f * i, size, size, alpha);
+    }
+}
+
 void DrawRings(const View& view, s32 layer, f64 now)
 {
     // A shape at a time, oldest first: marks of one texture and one age share a draw.
@@ -453,7 +525,7 @@ void DrawRings(const View& view, s32 layer, f64 now)
         for (s32 i = 0; i < pRing->mMax; i++)
         {
             const Mark& m = pRing->mpMarks[(pRing->mNext + i) % pRing->mMax];
-            if (m.mBorn > 0.0 && Layer(m.mZ) == layer && Left(now - m.mBorn) > 0.0f)
+            if (m.mBorn > 0.0 && Layer(m.mZ) == layer && (Left(now - m.mBorn) > 0.0f || (now < m.mBorn && m.mFlight > 0.0f)))
             {
                 pShown[m.mShape][count[m.mShape]++] = &m;
             }
@@ -468,10 +540,7 @@ void DrawRings(const View& view, s32 layer, f64 now)
         const Look look = LookOf(shape);
         for (s32 i = 0; i < count[shape]; i++)
         {
-            const Mark& m = *pShown[shape][i];
-            const f64 age = now - m.mBorn;
-            const u32 colour = PortWetBlood::Mark(age);
-            DrawFlat(view, look, m.mX, m.mY, m.mZ, m.mAngle, m.mLength, m.mWidth, Left(age), colour);
+            DrawSplatter(view, look, *pShown[shape][i], now);
         }
     }
 }
@@ -614,17 +683,24 @@ void Death(Ped* pPed)
 void Pool(Ped* pPed)
 {
     f32 x, y, z;
-    if (Level() < 2 || !Where(pPed, &x, &y, &z))
+    const s32 level = Level();
+    if (level < 1 || !Where(pPed, &x, &y, &z))
     {
         return;
     }
     const f64 now = Now();
+    // A network client's resimulated tick brings it again.
     for (s32 i = 0; i < kMaxBodies; i++)
     {
-        if (now - sBodies[i].mBorn < kPoolSeconds && fabsf(sBodies[i].mX - x) < 0.05f && fabsf(sBodies[i].mY - y) < 0.05f)
+        if (sBodies[i].mBorn > 0.0 && now - sBodies[i].mBorn < 1.0 && fabsf(sBodies[i].mX - x) < 0.05f && fabsf(sBodies[i].mY - y) < 0.05f)
         {
             return;
         }
+    }
+    const f32 ground = Ground(x, y, z);
+    if (!Floor(x, y, ground))
+    {
+        return; // on a slope the game's own stays
     }
     const Wound* pW = FindWound(pPed->mId);
     const bool shot = pW && pW->mHit == kByShot;
@@ -632,13 +708,37 @@ void Pool(Ped* pPed)
     sNextBody = (sNextBody + 1) % kMaxBodies;
     b.mX = x;
     b.mY = y;
-    b.mZ = Ground(x, y, z);
-    // The game's is 20 texels across. One shot dead goes on bleeding.
-    b.mSize = (shot ? 0.56f : 0.46f) * (0.9f + 0.2f * Random());
-    b.mSpread = shot ? 5.0f : 2.5f;
+    b.mZ = ground;
+    // The game's is 20 texels across, and level 1 keeps near it. One shot dead goes on bleeding.
+    b.mSize = (level < 2 ? 0.36f : shot ? 0.56f : 0.46f) * (0.9f + 0.2f * Random());
+    b.mSpread = level < 2 ? 1.8f : shot ? 5.0f : 2.5f;
     b.mAngle = 6.2832f * Random();
     b.mBorn = now;
     b.mSmeared = 0.0;
+}
+
+bool Covers(const Sprite* pSprite)
+{
+    if (pSprite->mSpriteTypeEnum != sprite_types_enum::code_obj2_8 || Level() < 1)
+    {
+        return false;
+    }
+    const s32 frame = pSprite->mTypeSpriteIdx - gObjectDefinitions->mDef112BaseSpriteIdx - kPoolSprite;
+    if (frame < -1 || frame >= kNumFrames)
+    {
+        return false;
+    }
+    const f64 now = Now();
+    const f32 x = pSprite->mXy.x.ToFloat(), y = pSprite->mXy.y.ToFloat(), z = pSprite->mZpos.ToFloat();
+    for (s32 i = 0; i < kMaxBodies; i++)
+    {
+        const Body& b = sBodies[i];
+        if (b.mBorn > 0.0 && now - b.mBorn < kPoolSeconds + 1.0 && fabsf(b.mX - x) < 0.1f && fabsf(b.mY - y) < 0.1f && fabsf(b.mZ - z) < 0.1f)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Drop(const Sprite* pDrop, f32 wayX, f32 wayY)
@@ -706,7 +806,7 @@ void OverBodies(Sprite* pCarSprite)
         {
             const f32 d = 0.14f + 0.13f * k, width = 0.2f - 0.025f * k, off = 0.03f * Around();
             Lay(&sSplatter, b.mX + cosf(angle) * d - sinf(angle) * off, b.mY + sinf(angle) * d + cosf(angle) * off, b.mZ,
-                angle + 0.08f * Around(), width * 1.6f, width);
+                angle + 0.08f * Around(), width * 1.6f, width, 0.05f * k, b.mX, b.mY);
         }
     }
 }
@@ -867,10 +967,7 @@ void DrawGround()
             look = LookOf(kNumFrames - 1);
             looked = true;
         }
-        const f32 size = b.mSize * (1.0f - 0.7f * expf(-static_cast<f32>(age) / b.mSpread));
-        const f32 left = Unit(static_cast<f32>((kPoolSeconds - age) / kPoolFade));
-        PortWetBlood::Body(age);
-        DrawFlat(view, look, b.mX, b.mY, b.mZ, b.mAngle, size, size, left);
+        DrawPool(view, look, b, static_cast<f32>(age));
     }
     PortWetBlood::End();
 }
@@ -897,11 +994,14 @@ void DrawWalls(s32 x, s32 y, s32 z)
         {
             continue;
         }
+        // It opens as it hits, then runs down from its top.
+        const f32 age = static_cast<f32>(now - m.mBorn);
+        const f32 open = 0.4f + 0.6f * Smooth(age / kBurstSeconds), run = open * (1.0f - 0.55f * expf(-age / kSeepSeconds));
         Vert verts[8];
         for (s32 k = 0; k < 4; k++)
         {
-            const f32 along = m.mU + (k == 1 || k == 2 ? 0.5f : -0.5f) * m.mWidth;
-            const f32 up = z + m.mV + (k >= 2 ? -0.5f : 0.5f) * m.mHeight;
+            const f32 along = m.mU + (k == 1 || k == 2 ? 0.5f : -0.5f) * m.mWidth * open;
+            const f32 up = z + m.mV + (0.5f - (k >= 2 ? run : 0.0f)) * m.mHeight;
             const f32 wx = m.mFace == kLeft ? x : m.mFace == kRight ? x + 1.0f : x + along;
             const f32 wy = m.mFace == kTop ? y : m.mFace == kBottom ? y + 1.0f : y + along;
             GroundVert(view, Rhw(view, up), wx, wy, up, &verts[k]);

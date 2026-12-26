@@ -1,6 +1,7 @@
 // GORE LEVEL (gl_gore_level), more blood than the game's, each level with those before it:
-//   1  splatter thrown the way the hit went: by a car, a blast or a shot, larger the harder it was
-//   2  pools that spread, smears of the bodies run over, a trail of drops behind the wounded
+//   1  splatter thrown the way the hit went: by a car, a blast or a shot, larger the harder it was; it flies, bursts as
+//      it lands and soaks in, and a pool runs out from under the body in place of the game's
+//   2  larger pools, smears of the bodies run over, a trail of drops behind the wounded
 //   3  blood on the walls beside a kill and on the peds' own sprites, smears where limbs land, larger sprays
 // Purely visual, as BLOOD EFFECTS: it reads hits and health, draws no game random numbers and changes nothing the
 // simulation reads. The shapes are the game's pool of blood, or data\hires\fx\blood_splat_NN.png where there are any.
@@ -24,6 +25,8 @@ void Blast(Ped* pPed, Fix16 dx, Fix16 dy, bool near);
 void Death(Ped* pPed);
 // And its pool of blood (with ParticleManager::SpawnBlood).
 void Pool(Ped* pPed);
+// In Sprite::Draw: whether this is the game's pool where the port draws its own.
+bool Covers(const Sprite* pSprite);
 // A drop of a blood burst landing (PortBloodEffects::Spatter) that leaves no stain there, and its way.
 void Drop(const Sprite* pDrop, f32 wayX, f32 wayY);
 // A limb of GIBS landing, and the way it came.
