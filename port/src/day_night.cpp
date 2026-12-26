@@ -21,6 +21,7 @@
 #if defined(GTA2_PORT_SDL)
 void port_SetAmbient(f32 r, f32 g, f32 b, f32 lights);
 void port_SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint);
+void port_SetSky(s32 from, s32 to, f32 blend, f32 sunTurn);
 unsigned port_RegistryGeneration();
 #endif
 
@@ -383,6 +384,45 @@ void UpdateSun()
         }
     }
     port_SetSun(dir, share, shade, glint);
+#endif
+}
+
+void UpdateSky()
+{
+#if defined(GTA2_PORT_SDL)
+    enum
+    {
+        kDawn,
+        kDay,
+        kDusk,
+        kNight
+    };
+    s32 from = kNight, to = kNight;
+    f32 blend = 0.0f, turn = 0.0f;
+    if (!gLighting)
+    {
+        from = to = kDay;
+    }
+    else if (PortSettings::DayNightCycle() && gpRng && !bStartNetworkGame)
+    {
+        RefreshConfig();
+        const f32 hour = 24.0f * DayFraction();
+        const f32 middle = 0.5f * (sDuskStart + sDuskEnd);
+        const f32 at[] = {5.0f, 6.0f, 7.0f, sDuskStart, middle, sDuskEnd};
+        const s32 skies[] = {kNight, kDawn, kDay, kDay, kDusk, kNight};
+        for (s32 i = 0; i < 5; i++)
+        {
+            if (hour >= at[i] && hour < at[i + 1])
+            {
+                from = skies[i], to = skies[i + 1];
+                blend = SmoothStep(at[i], at[i + 1], hour);
+            }
+        }
+        f32 sun[3];
+        SunDirection(sun);
+        turn = atan2f(sun[1], sun[0]) / 6.2831853f;
+    }
+    port_SetSky(from, to, blend, turn);
 #endif
 }
 

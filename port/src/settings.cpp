@@ -39,7 +39,7 @@ void port_SetHiresTextures(bool enabled);
 void port_SetHiresGroundSet(bool previous);
 void port_SetEmissive(bool enabled);
 void port_SetSpriteSpecular(bool enabled);
-void port_SetDayReflections(bool enabled);
+void port_SetReflections(s32 mode);
 void port_SetSunGlint(bool enabled);
 void port_SetWetBlood(bool enabled, float look);
 void port_SetPedInbetweens(bool enabled);
@@ -127,7 +127,8 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"DAY REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL", L"WET LOOK"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL", L"WET LOOK"};
+const wchar_t* const kReflections[] = {L"OFF", L"CLASSIC", L"FULL"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
@@ -810,7 +811,7 @@ const char* ScreenName(Id id)
         case kNycCarGloss:
             return "gl_sprite_specular";
         case kNycDayReflections:
-            return "gl_day_reflections";
+            return "gl_reflections_mode";
         case kNycCarLights:
             return "port_car_lights_ini";
         case kNycSmoothWalking:
@@ -1088,6 +1089,13 @@ void ChangeNyc(Id id, s32 delta)
             ProfileWrite(value);
         }
     }
+}
+
+// REFLECTIONS: gl_reflections_mode, or CLASSIC where only the older gl_day_reflections is on.
+s32 ReflectionsMode()
+{
+    const s32 mode = Clamp(Screen(kNycDayReflections), 0, 2);
+    return mode ? mode : (gRegistry.Get_Screen_Setting("gl_day_reflections", 0) != 0 ? 1 : 0);
 }
 
 // WET LOOK's steps.
@@ -2077,7 +2085,11 @@ const wchar_t* Help(Id id)
         case kNycCarGloss:
             return L"CAR PAINT AND GLASS SHINE, THE GLINT FOLLOWING THEIR CURVES";
         case kNycDayReflections:
-            return L"THE SKY MIRRORED IN CAR PAINT BY DAY";
+        {
+            static const wchar_t* const kHelp[] = {L"CARS MIRROR NOTHING", L"THE SKY MIRRORED IN CAR PAINT BY DAY",
+                                                   L"CARS MIRROR THE HOUR'S SKY, THE SUN, THE WALLS AROUND THEM AND THE LIGHTS AT NIGHT"};
+            return kHelp[ReflectionsMode()];
+        }
         case kNycSunOnCars:
             return L"THE SUN GLINTS ON CAR PAINT, GLASS AND CHROME WHERE IT REACHES THEM";
         case kNycCarLights:
@@ -2157,7 +2169,12 @@ bool BloodSkids()
 
 bool SunOnCars()
 {
-    return Enabled(kNycSunOnCars) && DayNightCycle() && Screen(kNycSunOnCars) != 0;
+    return DayNightCycle() && ((Enabled(kNycSunOnCars) && Screen(kNycSunOnCars) != 0) || Reflections() == 2);
+}
+
+s32 Reflections()
+{
+    return Enabled(kNycDayReflections) ? ReflectionsMode() : 0;
 }
 
 s32 GoreLevel()
@@ -2254,6 +2271,11 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMax = kMaxTouchOpacity / 10;
             *pValue = Clamp(Screen(id), kMinTouchOpacity, kMaxTouchOpacity) / 10;
             return true;
+        case kNycDayReflections:
+            *pMin = 0;
+            *pMax = 2;
+            *pValue = ReflectionsMode();
+            return true;
         case kGoreLevel:
             *pMin = 0;
             *pMax = 3;
@@ -2299,8 +2321,8 @@ void ApplyRenderOptions()
     port_SetHiresGroundSet(gRegistry.Get_Screen_Setting("gl_hires_ground_set", 0) != 0);
     port_SetEmissive(gRegistry.Get_Screen_Setting("gl_emissive", 0) != 0);
     port_SetSpriteSpecular(gRegistry.Get_Screen_Setting("gl_sprite_specular", 0) != 0);
-    port_SetDayReflections(gRegistry.Get_Screen_Setting("gl_day_reflections", 0) != 0);
-    port_SetSunGlint(gRegistry.Get_Screen_Setting("gl_sun_glint", 0) != 0);
+    port_SetReflections(ReflectionsMode());
+    port_SetSunGlint(gRegistry.Get_Screen_Setting("gl_sun_glint", 0) != 0 || ReflectionsMode() == 2);
     port_SetWetBlood(Screen(kWetBlood) != 0, WetLookStep() * kWetLookStep / 25.0f);
     port_SetPedInbetweens(gRegistry.Get_Screen_Setting("gl_ped_inbetweens", 0) != 0);
 #endif
@@ -2386,6 +2408,9 @@ void Value(Id id, wchar_t* pOut)
         case kNycLook:
         case kNycDusk:
             Format(pOut, kValueLength, L"%ls", Translate(kNycStateNames[CurrentNyc(id)]));
+            break;
+        case kNycDayReflections:
+            Format(pOut, kValueLength, L"%ls", Translate(kReflections[ReflectionsMode()]));
             break;
         case kGoreLevel:
             swprintf(pOut, L"%d", Clamp(Screen(id), 0, 3));
@@ -2710,6 +2735,14 @@ void Change(Id id, s32 delta)
             // NYC1999 LOOK sets LIGHTING too.
             Init_FrameRateLightingAndExplodingScores();
             break;
+        case kNycDayReflections:
+        {
+            const s32 mode = Clamp(ReflectionsMode() + delta, 0, 2);
+            gRegistry.Set_Screen_Setting(ScreenName(id), mode);
+            gRegistry.Set_Screen_Setting("gl_day_reflections", mode ? 1 : 0);
+            ApplyRenderOptions();
+            break;
+        }
         case kGoreLevel:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(Screen(id) + delta, 0, 3));
             break;

@@ -688,6 +688,8 @@ std::string sEmissiveStyle;
 std::vector<EmissiveCluster> sEmissiveClusters;
 std::vector<u32> sEmissiveGrid[kEmissiveGridDim * kEmissiveGridDim];
 u32 sEmissiveStatCounter;
+std::vector<TileEmissiveInfo> sTileGlow; // by tile, as of the last build
+unsigned sTileGlowBuild;
 
 bool EmissiveLightsEnabled()
 {
@@ -785,7 +787,9 @@ void BuildEmissiveClusters(const char* style)
         return;
     }
 
-    std::vector<TileEmissiveInfo> tileInfo(1024);
+    std::vector<TileEmissiveInfo>& tileInfo = sTileGlow;
+    tileInfo.assign(1024, TileEmissiveInfo());
+    sTileGlowBuild++;
     s32 loadedTiles = 0;
     for (u32 tid = 0; tid < 1024; tid++)
     {
@@ -1198,5 +1202,28 @@ void OverrideSirenLight(Car* pCar, s32 objectType, s32& argb, s32& xOffset, s32&
 void Reset()
 {
     memset(sLampCentres, 0, sizeof(sLampCentres));
+}
+
+bool TileGlow(u16 tile, f32* pRgb)
+{
+#if defined(GTA2_PORT_SDL)
+    if (tile < sTileGlow.size() && sTileGlow[tile].valid)
+    {
+        const TileEmissiveInfo& info = sTileGlow[tile];
+        pRgb[0] = info.r * info.strength, pRgb[1] = info.g * info.strength, pRgb[2] = info.b * info.strength;
+        return true;
+    }
+#endif
+    (void)tile, (void)pRgb;
+    return false;
+}
+
+unsigned TileGlowBuild()
+{
+#if defined(GTA2_PORT_SDL)
+    return sTileGlowBuild;
+#else
+    return 0;
+#endif
 }
 } // namespace PortLights

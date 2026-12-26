@@ -39,6 +39,7 @@ struct RenderOptions
     bool mEmissive = false;         // emissive masks on texture unit 7 lit by night factor (P5)
     bool mSpriteSpecular = false;   // per-sprite gloss masks on unit 8 + specular & sky sheen (P6)
     bool mDayReflections = false;   // daytime equirectangular car reflections via _n.png + env/day.png (P14)
+    bool mFullReflections = false;  // with it, cars mirror the hour's sky and the walls and lights around them (P22)
     bool mSunGlint = false;         // the sun on cars' paint and glass, by their _gloss.png and _n.png (P19)
     bool mWetBlood = false;         // wet blood pools: sprite_NNNN_wet.png and _wet_n.png stand in for _gloss.png and _n.png (P18)
     f32 mWetLook = 1.0f;            // WET LOOK: how strong wet blood's sheen is, 1 at the setting's 25 (P18b)
@@ -124,6 +125,12 @@ class IRenderer
     // multiplied by in full shade. Draws with world positions (RVertex::ao above 0) take the shade.
     virtual void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth) { (void)pCells, (void)width, (void)height, (void)depth; }
     virtual void SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint) { (void)pDir, (void)share, (void)pShade, (void)glint; }
+    // REFLECTIONS set to FULL (P22): its skies, layers panoramas of one size from pRgba (NULL drops them); the two shown
+    // (blend from one to the other) and where the sun stands, in turns from +x toward +y; and the walls around each column
+    // (port/src/reflections.cpp), layers of size x size, linear.
+    virtual void UploadSkies(s32 width, s32 height, s32 layers, const u32* pRgba) { (void)width, (void)height, (void)layers, (void)pRgba; }
+    virtual void SetSky(s32 from, s32 to, f32 blend, f32 sunTurn) { (void)from, (void)to, (void)blend, (void)sunTurn; }
+    virtual void SetWalls(const u8* pRgba, s32 size, s32 layers) { (void)pRgba, (void)size, (void)layers; }
     // WET BLOOD (P18): the draws that follow are wet blood, their sheen times wetness 0..1 and their colour
     // dried by dryness 0..1 (below 0: no blood, only matte); wetness below 0 for none (the default: every other draw is as before).
     virtual void SetWet(f32 wetness, f32 dryness) { (void)wetness, (void)dryness; }

@@ -20,6 +20,9 @@ void SmokeLights(f32 scale);
 // Optional overrides for emergency siren lights from data/car_lights.ini (gated on port_car_lights_ini).
 void OverrideSirenLight(Car* pCar, s32 objectType, s32& argb, s32& xOffset, s32& yOffset, Fix16& radius, u8& intensity);
 #endif
+// WINDOW LIGHT's reading of the level's glowing tiles: a tile's mean glow (RGB), false without; and how often they were read.
+bool TileGlow(u16 tile, f32* pRgb);
+unsigned TileGlowBuild();
 // With the game (PortEffects::EndGame): the lamp centres found in its style's sprites.
 void Reset();
 } // namespace PortLights

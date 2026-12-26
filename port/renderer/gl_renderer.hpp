@@ -111,6 +111,9 @@ class GLRenderer : public IRenderer
     RTexture* CreateTexture();
     void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
     void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
+    void UploadSkies(s32 width, s32 height, s32 layers, const u32* pRgba);
+    void SetSky(s32 from, s32 to, f32 blend, f32 sunTurn);
+    void SetWalls(const u8* pRgba, s32 size, s32 layers);
     void UploadEnvMap(s32 width, s32 height, const u32* pRgba);
     void FreeTexture(RTexture* pTex);
     void BeginScene();
@@ -216,6 +219,7 @@ class GLRenderer : public IRenderer
         // nyc1999: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
         GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
+        GLint mSkies, mSkyBlend, mHasWalls; // REFLECTIONS (P22)
         GLint mSunGlint, mEnvTurn; // SUN ON CARS (P19)
         GLint mWet, mBloodDry, mWetLook; // WET BLOOD (P18)
         // The uniforms as last set, valid while mEpoch is the renderer's: a program keeps them while others draw.
@@ -249,6 +253,15 @@ class GLRenderer : public IRenderer
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;
     s32 mDayEnvLevels = 1;
+    // REFLECTIONS set to FULL: the skies' and the walls' arrays, bound on their own units for good.
+    enum
+    {
+        kMaxSkies = 4
+    };
+    GLuint mSkyTex = 0, mWallTex = 0;
+    f32 mSkySunU[kMaxSkies] = {};
+    s32 mSkyFrom = 1, mSkyTo = 1;
+    f32 mSkyBlend = 0.0f, mSkySunTurn = 0.0f;
     f32 mDayEnvSunU = 0.0f; // where along its width the sky is brightest
     GLuint mDayEnvSampler = 0;
     f32 mNight = 0.0f;

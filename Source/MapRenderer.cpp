@@ -11,6 +11,7 @@
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/lights.hpp"
 #include "../port/src/day_night.hpp"
+#include "../port/src/reflections.hpp"
 #include "../port/src/ambient_occlusion.hpp"
 #endif
 #include "winmain.hpp"
@@ -3596,6 +3597,8 @@ void MapRenderer::Draw()
     PortAmbientOcclusion::Update();
     // Port: SUN SHADOWS' sun for the frame.
     PortDayNight::UpdateSun();
+    // Port: REFLECTIONS' skies and walls.
+    PortReflections::Update();
 #endif
     // set ambient level
     if (gLighting)

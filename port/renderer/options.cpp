@@ -155,7 +155,8 @@ void OptionsFile::Update()
         next.mMsaa != mEffective.mMsaa || next.mSoftShadows != mEffective.mSoftShadows ||
         next.mEmissive != mEffective.mEmissive || next.mSpriteSpecular != mEffective.mSpriteSpecular ||
         next.mDayReflections != mEffective.mDayReflections || next.mWetBlood != mEffective.mWetBlood ||
-        next.mWetLook != mEffective.mWetLook || next.mSunGlint != mEffective.mSunGlint)
+        next.mWetLook != mEffective.mWetLook || next.mSunGlint != mEffective.mSunGlint ||
+        next.mFullReflections != mEffective.mFullReflections)
     {
         next.mGeneration++;
     }

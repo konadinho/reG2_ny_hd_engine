@@ -171,7 +171,10 @@ bool BloodEffects();
 bool BloodSkids();
 // GORE LEVEL, 0 to 3: 0 the game's blood; needs BLOOD.
 s32 GoreLevel();
+// SUN ON CARS, or REFLECTIONS set to FULL, which has it in it.
 bool SunOnCars();
+// 0 off, 1 the sky by day (P14), 2 the scene around the car (P22).
+s32 Reflections();
 // SUN SHADOWS: buildings shade the streets by day, from the clock's sun (day_night.hpp, ambient_occlusion.hpp).
 bool SunShadows();
 // SHADOWS FOLLOW SUN: by day the soft sprite shadows fall away from the clock's sun (shadows.cpp); needs SHADOWS SOFT.

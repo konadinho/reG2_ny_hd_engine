@@ -262,6 +262,10 @@ bool gDayReflections = false;
 bool gNormals = false; // RenderOptions::Normals
 bool gWetBlood = false;
 bool gDayEnvAttempted = false;
+bool gSkiesAttempted = false; // REFLECTIONS set to FULL
+std::vector<u8> gWalls;       // its walls, kept for a new renderer
+s32 gWallSize[2];
+bool gWallsResend;
 bool gPedInbetweens = false;
 s32 gDrawSubFrame = 0;
 // Alternate HD art of the ped being drawn (port_SetDrawAlt): its weapon (type + 1, 0 none) picks sprite_NNNN_w<type>.png,
@@ -1399,6 +1403,45 @@ void ConvertPalette(PalEntry* pPal)
 }
 
 // Follows option changes (live toggle, ini edits): palettes and textures are converted again.
+// REFLECTIONS set to FULL: data/hires/env/dawn, day, dusk and night.png, all of day.png's size. One that is missing (or
+// of another size) is the day's, tinted.
+void LoadSkies()
+{
+    const bool full = gRenderer->Options().mFullReflections;
+    if (full == gSkiesAttempted)
+    {
+        return;
+    }
+    gSkiesAttempted = full;
+    std::vector<u32> day, sky, all;
+    s32 w = 0, h = 0;
+    if (!full || !LoadPngRgba("data/hires/env/day.png", &day, &w, &h))
+    {
+        gRenderer->UploadSkies(0, 0, 0, NULL);
+        return;
+    }
+    static const char* const kNames[] = {"dawn", "day", "dusk", "night"};
+    static const f32 kTints[][3] = {{0.80f, 0.62f, 0.58f}, {1.0f, 1.0f, 1.0f}, {0.82f, 0.56f, 0.44f}, {0.11f, 0.12f, 0.18f}};
+    for (s32 i = 0; i < 4; i++)
+    {
+        s32 sw = 0, sh = 0;
+        char path[64];
+        snprintf(path, sizeof(path), "data/hires/env/%s.png", kNames[i]);
+        if (!LoadPngRgba(path, &sky, &sw, &sh) || sw != w || sh != h)
+        {
+            sky = day;
+            for (size_t p = 0; p < sky.size(); p++)
+            {
+                const u32 c = sky[p];
+                sky[p] = (u32)((c & 0xFF) * kTints[i][0]) | (u32)((c >> 8 & 0xFF) * kTints[i][1]) << 8 |
+                         (u32)((c >> 16 & 0xFF) * kTints[i][2]) << 16 | (c & 0xFF000000u);
+            }
+        }
+        all.insert(all.end(), sky.begin(), sky.end());
+    }
+    gRenderer->UploadSkies(w, h, 4, &all[0]);
+}
+
 void SyncOptions()
 {
     if (!gRenderer || gRenderer->Options().mGeneration == gOptionsGeneration)
@@ -1449,6 +1492,7 @@ void SyncOptions()
             gRenderer->UploadEnvMap(ew, eh, &envPx[0]);
         }
     }
+    LoadSkies();
     const bool trueColour = gRenderer->Options().mTrueColour;
     if (trueColour != gTrueColour)
     {
@@ -2212,6 +2256,8 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
     gAoResend = gpAoCells != NULL;
     gSunResend = gpSunCells != NULL;
     gDayEnvAttempted = false;
+    gSkiesAttempted = false;
+    gWallsResend = !gWalls.empty();
     gCmd.Init("gl");
     return 1;
 }
@@ -2222,6 +2268,8 @@ void port_GbhContextRestored()
     gAoResend = gpAoCells != NULL;
     gSunResend = gpSunCells != NULL;
     gDayEnvAttempted = false;
+    gSkiesAttempted = false;
+    gWallsResend = !gWalls.empty();
 }
 
 GBH_EXPORT void GTA2_CC gbh_CloseDLL()
@@ -2278,6 +2326,11 @@ GBH_EXPORT void GTA2_CC gbh_BeginScene()
         {
             gSunResend = false;
             gRenderer->SetSunVolume(gpSunCells, gSunSize[0], gSunSize[1], gSunSize[2]);
+        }
+        if (gWallsResend)
+        {
+            gWallsResend = false;
+            gRenderer->SetWalls(&gWalls[0], gWallSize[0], gWallSize[1]);
         }
         gRenderer->BeginScene();
     }
@@ -3022,6 +3075,29 @@ void port_SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth)
 
 // SUN SHADOWS (port/src/day_night.cpp), once a frame while on: the unit vector toward the sun in map space, its share
 // of the day's light (0 off) and the ambient light's factor in full shade; with SUN ON CARS, the daylight as glint.
+void port_SetSky(s32 from, s32 to, f32 blend, f32 sunTurn)
+{
+    if (gRenderer)
+    {
+        gRenderer->SetSky(from, to, blend, sunTurn);
+    }
+}
+
+// REFLECTIONS set to FULL (port/src/reflections.cpp): layers of size x size RGBA; NULL drops them.
+void port_SetWalls(const u8* pRgba, s32 size, s32 layers)
+{
+    gWalls.clear();
+    if (pRgba)
+    {
+        gWalls.assign(pRgba, pRgba + static_cast<size_t>(size) * size * layers * 4);
+    }
+    gWallSize[0] = size, gWallSize[1] = layers;
+    if (gRenderer)
+    {
+        gRenderer->SetWalls(pRgba, size, layers);
+    }
+}
+
 void port_SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint)
 {
     gSunShare = share;
