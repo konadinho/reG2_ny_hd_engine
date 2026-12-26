@@ -2,7 +2,9 @@
 //   1  splatter thrown the way the hit went: by a car, a blast or a shot, larger the harder it was; it flies, bursts as
 //      it lands and soaks in, and a pool runs out from under the body in place of the game's
 //   2  larger pools, smears of the bodies run over, a trail of drops behind the wounded
-//   3  blood on the walls beside a kill and on the peds' own sprites, smears where limbs land, larger sprays
+//   3  blood on the walls beside a kill and on the peds' own sprites, smears where limbs land, larger sprays;
+//      what hits a wall runs down it and spills out at its foot, and a shotgun tears an arm off (with GIBS)
+// With GIBS on, from level 1 the parts of a ped are the port's own: larger, more, flying in an arc over their shadows.
 // Purely visual, as BLOOD EFFECTS: it reads hits and health, draws no game random numbers and changes nothing the
 // simulation reads. The shapes are the game's pool of blood, or data\hires\fx\blood_splat_NN.png where there are any.
 #pragma once
@@ -29,6 +31,12 @@ void Pool(Ped* pPed);
 bool Covers(const Sprite* pSprite);
 // A drop of a blood burst landing (PortBloodEffects::Spatter) that leaves no stain there, and its way.
 void Drop(const Sprite* pDrop, f32 wayX, f32 wayY);
+// A ped GIBS tears apart: its parts are thrown here instead of as particles; how many, 0 for none (level 0).
+s32 Pieces(Ped* pPed);
+// It was revived: its parts go.
+void EndPieces(u32 ped);
+// The parts in the air over a layer, after its sprites (MapRenderer).
+void DrawAir(s32 layer);
 // A limb of GIBS landing, and the way it came.
 void Limb(const Sprite* pLimb, f32 wayX, f32 wayY);
 // In Sprite::Draw, after a car's quad: the bodies it drives over.

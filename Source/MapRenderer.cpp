@@ -3631,6 +3631,7 @@ void MapRenderer::Draw()
             gSpriteRenderer->Draw(zLayer); // draw all sprites at zLayer
 #if defined(GTA2_PORT)
             // Port: FIRE SMOKE at this height, with the sprites, so that the blocks drawn next hide it as they do them.
+            PortGore::DrawAir(zLayer); // GORE LEVEL: parts of a ped in the air, over cars and peds
             PortFireSmoke::DrawLayer(zLayer);
 #endif
         }
@@ -3789,6 +3790,7 @@ void MapRenderer::Draw()
 #endif
     gSpriteRenderer->Draw(7);    // draw all sprites on the highest layer
 #if defined(GTA2_PORT)
+    PortGore::DrawAir(7); // GORE LEVEL: parts of a ped in the air, over cars and peds
     PortFireSmoke::DrawLayer(7);
 #endif
 }

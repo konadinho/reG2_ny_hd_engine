@@ -178,6 +178,7 @@ void Forget(const Particle_4C* pParticle)
 // A ped revived: its limbs go.
 void EndLimbsOf(u32 pedId)
 {
+    PortGore::EndPieces(pedId);
     for (size_t i = 0; i < sFlying.size(); i++)
     {
         if (sFlying[i].mPedId == pedId)
@@ -197,11 +198,14 @@ void EndLimbsOf(u32 pedId)
 void Throw(Ped* pPed, Fix16 x, Fix16 y, Fix16 z)
 {
     T_Particle_4C_Pool* pPool = gParticle_4C_Pool;
+    // GORE LEVEL throws larger ones of its own, else one spray becomes the limbs.
+    s32 limb = PortGore::Pieces(pPed);
+    sLimbsEnded += limb; // no particles to wait for
     Particle_4C* const pBefore = pPool->mpPrev;
-    // One spray becomes the limbs.
-    gParticle_8->EmitBloodBurst(x, y, z, Ang16(0));
-
-    s32 limb = 0;
+    if (!limb)
+    {
+        gParticle_8->EmitBloodBurst(x, y, z, Ang16(0));
+    }
     for (Particle_4C* p = pPool->mpPrev; p && p != pBefore && limb < kLimbs; p = p->mpNext)
     {
         // Each on a way of its own, a slow one, stopping as it lands.

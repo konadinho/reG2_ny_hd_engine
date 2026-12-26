@@ -45,6 +45,7 @@ struct Mark
     f64 mBorn; // when it lands
     f32 mFromX, mFromY; // where it was thrown from, mFlight seconds before
     f32 mFlight;
+    f32 mGrow; // seconds it takes to run out, 0: it bursts open
 };
 const s32 kMaxSplatter = 768, kMaxDrops = 512;
 struct Ring
@@ -69,6 +70,14 @@ enum
     kTop,
     kBottom
 };
+// Blood running down from a mark on a wall, v its height there.
+struct Stream
+{
+    f32 mU, mV, mLength, mWidth;
+    f32 mDelay, mSeconds; // after the mark, and until it stops
+    s32 mStops; // how often it hangs on its way
+};
+const s32 kMaxStreams = 3;
 struct WallMark
 {
     s16 mX, mY, mZ;
@@ -76,12 +85,14 @@ struct WallMark
     f32 mU, mV, mWidth, mHeight;
     s32 mShape;
     f64 mBorn;
+    s32 mNumStreams;
+    Stream mStreams[kMaxStreams];
 };
 const s32 kMaxWallMarks = 160;
 WallMark sWalls[kMaxWallMarks];
 s32 sNextWall;
 f64 sLastWall = -1e9; // when the last one was made: none to look for once it is dry
-const f32 kWallReach = 0.5f; // a ped this near a wall splatters it
+const f32 kWallReach = 0.6f, kBlastWallReach = 1.6f; // a ped this near a wall splatters it
 const f32 kHitHeight = 0.42f; // above its feet
 
 // The pools that spread, under the game's (800 ticks).
@@ -137,6 +148,28 @@ const f64 kHitKills = 3.0; // seconds: a ped thrown by a hit dies as it lands
 // As blood_effects.cpp's: a hit hard enough to kill outright.
 const f32 kHardHit = 0.2f;
 const s32 kLowHealth = 40;
+
+// The parts of a ped GIBS tears apart, in place of the game's particles, which are small and few.
+struct Piece
+{
+    u32 mPed;
+    s32 mKind; // the limb's sprite, 0 to 5
+    f32 mX, mY, mZ; // thrown from; the floor's height
+    f32 mHitX, mHitY; // where it first lands, or the wall it hits
+    f32 mRestX, mRestY;
+    f32 mFly, mDrop; // seconds to there, and on to its rest
+    f32 mPop; // how high it flies
+    f32 mAngle, mSpin;
+    bool mWall;
+    f64 mBorn;
+};
+const s32 kMaxPieces = 96;
+Piece sPieces[kMaxPieces];
+s32 sNextPiece;
+f64 sLastPiece = -1e9;
+const s32 kLimbSprite = 89; // as gibs.cpp's
+const f32 kPieceScale = 1.3f; // times the sprite's own size, which is lost in the blood
+const f32 kPieceHeight = 0.3f, kPieceOnWall = 0.42f; // where it leaves the body, and hits a wall
 
 s32 sLayer = -1;
 u32 sRandom = 0x1F123BB5;
@@ -210,11 +243,11 @@ bool Floor(f32 x, f32 y, f32 z)
 }
 
 // Thrown from (fromX, fromY) it lands flight seconds from now; without, it lies there at once.
-void Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32 flight = 0.0f, f32 fromX = 0.0f, f32 fromY = 0.0f)
+Mark* Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32 flight = 0.0f, f32 fromX = 0.0f, f32 fromY = 0.0f)
 {
     if (!Floor(x, y, z))
     {
-        return;
+        return NULL;
     }
     const f64 now = Now();
     // A network client's resimulated tick brings it again.
@@ -223,7 +256,7 @@ void Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32
         const Mark& m = pRing->mpMarks[i];
         if (m.mBorn > now - 1.0 && fabsf(m.mX - x) < 0.01f && fabsf(m.mY - y) < 0.01f)
         {
-            return;
+            return NULL;
         }
     }
     Mark& m = pRing->mpMarks[pRing->mNext];
@@ -239,6 +272,18 @@ void Lay(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32
     m.mFlight = flight;
     m.mFromX = fromX;
     m.mFromY = fromY;
+    m.mGrow = 0.0f;
+    return &m;
+}
+
+// The same, there only delay seconds from now; with grow, it runs out over that many.
+void LayLater(Ring* pRing, f32 x, f32 y, f32 z, f32 angle, f32 length, f32 width, f32 delay, f32 grow = 0.0f)
+{
+    if (Mark* pMark = Lay(pRing, x, y, z, angle, length, width))
+    {
+        pMark->mBorn += delay;
+        pMark->mGrow = grow;
+    }
 }
 
 // The wall in the way from (x, y) toward (dx, dy), a unit vector, no further than reach: how far it is, or -1.
@@ -287,11 +332,36 @@ void MarkWall(const WallMark& at, f32 v, f32 width, f32 height, f32 flight)
     m.mHeight = height;
     m.mShape = static_cast<s32>(Random() * kNumDropShapes);
     m.mBorn = sLastWall = Now() + flight;
+
+    // It runs down, further the more of it there is, and what reaches the ground spills out there.
+    m.mNumStreams = width < 0.06f || Random() < 0.25f ? 0 : 1 + (width > 0.11f ? 1 : 0) + (width > 0.16f ? 1 : 0);
+    for (s32 i = 0; i < m.mNumStreams; i++)
+    {
+        Stream& s = m.mStreams[i];
+        const f32 u = m.mU + width * 0.3f * (m.mNumStreams > 1 ? 2.0f * i / (m.mNumStreams - 1) - 1.0f + 0.4f * Around() : Around());
+        s.mU = u < 0.03f ? 0.03f : (u > 0.97f ? 0.97f : u);
+        s.mV = m.mV;
+        s.mWidth = (0.024f + 0.17f * width) * (0.8f + 0.4f * Random());
+        const f32 runs = (0.2f + 0.6f * Random()) * (width < 0.2f ? 0.4f + 5.0f * width : 1.4f);
+        const bool spills = runs >= s.mV;
+        s.mLength = spills ? s.mV : runs;
+        s.mDelay = 0.1f + 0.7f * Random();
+        s.mSeconds = 0.8f + s.mLength * (6.0f + 5.0f * Random());
+        s.mStops = 2 + static_cast<s32>(Random() * 3.0f);
+        if (spills)
+        {
+            const f32 across = s.mWidth * (4.0f + 3.0f * Random()), deep = across * 0.6f, out = deep * 0.45f;
+            const f32 x = m.mFace == kLeft ? m.mX - out : m.mFace == kRight ? m.mX + 1.0f + out : m.mX + s.mU;
+            const f32 y = m.mFace == kTop ? m.mY - out : m.mFace == kBottom ? m.mY + 1.0f + out : m.mY + s.mU;
+            LayLater(&sSplatter, x, y, m.mZ, m.mFace == kLeft || m.mFace == kRight ? 1.5708f : 0.0f, across, deep,
+                     flight + s.mDelay + 0.8f * s.mSeconds, 4.0f);
+        }
+    }
 }
 
 // Blood thrown from (x, y, z) toward the angle, within fan either side of it: count drops as far as reach, the near ones
 // large, the far ones small and drawn out. At level 3 a wall it meets takes what it stops.
-void Spray(f32 x, f32 y, f32 z, f32 angle, f32 fan, s32 count, f32 reach, f32 size)
+void Spray(f32 x, f32 y, f32 z, f32 angle, f32 fan, s32 count, f32 reach, f32 size, f32 wallReach = kWallReach)
 {
     const bool walls = Level() >= 3;
     const s32 bz = static_cast<s32>(z + 0.1f);
@@ -311,11 +381,10 @@ void Spray(f32 x, f32 y, f32 z, f32 angle, f32 fan, s32 count, f32 reach, f32 si
         {
             Lay(&sSplatter, x + dx * d, y + dy * d, z, a, length, width, 0.03f + d / speed, x, y);
         }
-        else if (walls && wall <= kWallReach + 0.1f)
+        else if (walls && wall <= wallReach)
         {
-            // Higher and wider the longer it flew, some of it running down.
-            const f32 tall = width * (0.9f + (Random() < 0.35f ? 1.8f : 0.4f) * Random());
-            MarkWall(mark, kHitHeight + 0.22f * Around(), width, tall, 0.03f + wall / speed);
+            // Higher and wider the longer it flew.
+            MarkWall(mark, kHitHeight + 0.12f * wall + (0.22f + 0.15f * wall) * Around(), width * 1.15f, width * (0.9f + 0.5f * Random()), 0.03f + wall / speed);
         }
     }
 }
@@ -479,6 +548,12 @@ void DrawSplatter(const View& view, const Look& look, const Mark& m, f64 now)
     const f32 shut = 1.0f - Unit(age / kBurstSeconds);
     const f32 burst = 1.0f - shut * shut * shut;
     const f32 seep = 1.0f - 0.16f * expf(-age / kSeepSeconds);
+    if (m.mGrow > 0.0f)
+    {
+        const f32 grown = 0.2f + 0.8f * (1.0f - expf(-2.5f * age / m.mGrow));
+        DrawFlat(view, look, m.mX, m.mY, m.mZ, m.mAngle, m.mLength * grown, m.mWidth * grown, Left(age), colour);
+        return;
+    }
     const f32 length = m.mLength * (0.3f + 0.7f * burst) * seep, width = m.mWidth * (0.4f + 0.6f * burst) * seep;
     const f32 back = (length - m.mLength) * 0.5f;
     DrawFlat(view, look, m.mX + cosf(m.mAngle) * back, m.mY + sinf(m.mAngle) * back, m.mZ, m.mAngle, length, width,
@@ -545,7 +620,154 @@ void DrawRings(const View& view, s32 layer, f64 now)
         }
     }
 }
+
+// A part of a ped thrown from (x, y) over the floor at z.
+void ThrowPiece(u32 ped, s32 kind, f32 x, f32 y, f32 z, f32 angle, f32 reach)
+{
+    const s32 bz = static_cast<s32>(z + 0.1f);
+    const f32 dx = cosf(angle), dy = sinf(angle);
+    WallMark mark = {};
+    const f32 wall = WallAhead(x, y, bz, dx, dy, reach, &mark);
+    f32 rest = wall < 0.0f ? reach : wall - 0.12f - 0.3f * Random();
+    // Back from a ledge or water to where there is a floor.
+    while (rest > 0.0f && !Floor(x + dx * rest, y + dy * rest, z))
+    {
+        rest -= 0.1f;
+    }
+    rest = rest < 0.0f ? 0.0f : rest;
+    Piece& p = sPieces[sNextPiece];
+    sNextPiece = (sNextPiece + 1) % kMaxPieces;
+    p.mPed = ped;
+    p.mKind = kind;
+    p.mX = x;
+    p.mY = y;
+    p.mZ = z;
+    p.mWall = wall >= 0.0f && rest > wall - 0.5f;
+    const f32 hit = p.mWall ? wall - 0.02f : rest * 0.78f;
+    p.mHitX = x + dx * hit;
+    p.mHitY = y + dy * hit;
+    p.mRestX = x + dx * rest;
+    p.mRestY = y + dy * rest;
+    p.mFly = 0.22f + hit / (2.6f + 1.2f * Random());
+    p.mDrop = p.mWall ? 0.4f : 0.3f;
+    p.mPop = 0.15f + 0.3f * Random();
+    p.mAngle = 6.2832f * Random();
+    p.mSpin = (Random() < 0.5f ? -1.0f : 1.0f) * (5.0f + 9.0f * Random());
+    p.mBorn = sLastPiece = Now();
+
+    const f32 size = kind == 1 ? 0.24f : 0.15f;
+    if (p.mWall && Level() >= 3)
+    {
+        MarkWall(mark, kPieceOnWall, size, size * 1.1f, p.mFly);
+    }
+    else if (!p.mWall)
+    {
+        LayLater(&sSplatter, p.mHitX, p.mHitY, z, angle, size * 1.5f, size, p.mFly);
+    }
+    // It drips on its way, and bleeds where it lies.
+    for (s32 i = 1; i < 5; i++)
+    {
+        const f32 t = (i + 0.6f * Around()) / 5.0f, width = 0.03f + 0.03f * Random();
+        LayLater(&sDrops, x + dx * hit * t + 0.03f * Around(), y + dy * hit * t + 0.03f * Around(), z, angle, width * 1.8f, width, t * p.mFly + 0.1f);
+    }
+    LayLater(&sSplatter, p.mRestX, p.mRestY, z, angle, size * 1.4f, size * 1.2f, p.mFly + p.mDrop, 5.0f);
+}
+
+// The pieces of a layer, those in the air or those at rest.
+void DrawPieces(s32 layer, bool flying)
+{
+    const f64 now = Now();
+    if (now - sLastPiece > kPoolSeconds)
+    {
+        return;
+    }
+    const View view = CameraView(gViewCamera);
+    for (s32 n = 0; n < kMaxPieces; n++)
+    {
+        const Piece& p = sPieces[(sNextPiece + n) % kMaxPieces];
+        const f32 age = static_cast<f32>(now - p.mBorn);
+        if (p.mBorn <= 0.0 || age < 0.0f || age > kPoolSeconds || Layer(p.mZ) != layer || (age < p.mFly + p.mDrop) != flying)
+        {
+            continue;
+        }
+        f32 x, y, up;
+        if (age < p.mFly)
+        {
+            const f32 t = age / p.mFly;
+            x = p.mX + (p.mHitX - p.mX) * t;
+            y = p.mY + (p.mHitY - p.mY) * t;
+            up = kPieceHeight + ((p.mWall ? kPieceOnWall : 0.0f) - kPieceHeight) * t + 4.0f * p.mPop * t * (1.0f - t);
+        }
+        else
+        {
+            // Off the wall and down, or one low bounce.
+            const f32 t = Unit((age - p.mFly) / p.mDrop);
+            x = p.mHitX + (p.mRestX - p.mHitX) * t;
+            y = p.mHitY + (p.mRestY - p.mHitY) * t;
+            up = p.mWall ? kPieceOnWall * (1.0f - t * t) : 0.32f * t * (1.0f - t);
+        }
+        const f32 fast = age < p.mFly ? age : p.mFly, slow = Unit((age - p.mFly) / p.mDrop) * p.mDrop;
+        const f32 turn = p.mAngle + p.mSpin * (fast + 0.4f * slow);
+        const s16 sprite = static_cast<s16>(gObjectDefinitions->mDef112BaseSpriteIdx + kLimbSprite + p.mKind);
+        const sprite_index* pIndex = SpriteIndex(sprite_types_enum::code_obj2_8, sprite);
+        Look look = {-1, NULL, pIndex->mWidth - 0.3f, pIndex->mHeight - 0.3f};
+        look.mpTexture = gTextureCache_15D8->GetSpriteTexture(sprite_types_enum::code_obj2_8, sprite, palette_types_enum::sprites_2, 0);
+        // Nearer the eye the higher it is, more than the map's perspective alone would have it.
+        const f32 scale = kPieceScale / 64.0f * (1.0f + 0.7f * up), left = Unit((static_cast<f32>(kPoolSeconds) - age) / static_cast<f32>(kPoolFade));
+        const f32 length = pIndex->mHeight * scale, width = pIndex->mWidth * scale;
+        const f32 off = 0.015f + 0.5f * up;
+        DrawFlat(view, look, x + off, y + off, p.mZ, turn, length, width, 0.45f * left * (1.0f - 0.5f * Unit(up)), 0x000000);
+        DrawFlat(view, look, x, y, p.mZ + up, turn, length, width, 1.14f * left);
+    }
+}
 } // namespace
+
+s32 Pieces(Ped* pPed)
+{
+    f32 x, y, z;
+    if (Level() < 1 || bStartNetworkGame || !Where(pPed, &x, &y, &z))
+    {
+        return 0;
+    }
+    const f32 g = Ground(x, y, z);
+    if (!Floor(x, y, g))
+    {
+        return 0; // over a slope or water the game's particles find their way
+    }
+    static const s32 kKinds[] = {1, 0, 2, 3, 4, 5}; // the body, the head, the arms, the legs
+    const Wound* pW = FindWound(pPed->mId);
+    const bool aimed = pW && pW->mHit != kNoHit && Now() - pW->mTime < kHitKills && (pW->mDirX != 0.0f || pW->mDirY != 0.0f);
+    const bool blast = !pW || pW->mHit != kByCar;
+    const s32 count = 6;
+    const f32 way = aimed ? atan2f(pW->mDirY, pW->mDirX) : 6.2832f * Random();
+    for (s32 i = 0; i < count; i++)
+    {
+        // By a car the way it drove, by a blast all around, most of them away from it.
+        const f32 a = way + (blast ? (Random() < 0.35f ? 3.1416f : 1.3f) : 0.7f) * Around();
+        const f32 reach = (blast ? 0.5f + 1.5f * Random() : 0.4f + 1.3f * Random()) * (kKinds[i] == 1 ? 0.5f : 1.0f);
+        ThrowPiece(pPed->mId, kKinds[i], x, y, g, a, reach);
+    }
+    return count;
+}
+
+void EndPieces(u32 ped)
+{
+    for (s32 i = 0; i < kMaxPieces; i++)
+    {
+        if (sPieces[i].mPed == ped)
+        {
+            sPieces[i].mBorn = 0.0;
+        }
+    }
+}
+
+void DrawAir(s32 layer)
+{
+    if (Level() >= 1 && gViewCamera)
+    {
+        DrawPieces(layer, true);
+    }
+}
 
 void CarHit(Char* pChar, const Fix16_Point& impact)
 {
@@ -674,10 +896,15 @@ void Death(Ped* pPed)
     }
     const f32 g = Ground(x, y, z);
     const f32 angle = atan2f(pW->mDirY, pW->mDirX);
-    Spray(x, y, g, angle, pW->mFan, static_cast<s32>(count), reach, size);
+    Spray(x, y, g, angle, pW->mFan, static_cast<s32>(count), reach, size, blast ? kBlastWallReach : kWallReach);
     if (level >= 3 && blast)
     {
-        Spray(x, y, g, angle, 3.1416f, 10, reach * 0.6f, size * 0.8f);
+        Spray(x, y, g, angle, 3.1416f, 14, reach * 0.9f, size * 0.8f, kBlastWallReach);
+    }
+    // A shotgun takes an arm off.
+    if (level >= 3 && cause == ped_death_cause::shotgun_19 && PortSettings::Gibs() && !bStartNetworkGame && Floor(x, y, g))
+    {
+        ThrowPiece(pPed->mId, Random() < 0.5f ? 2 : 3, x, y, g, angle + 0.6f * Around(), 0.6f + 0.8f * Random());
     }
 }
 
@@ -953,7 +1180,7 @@ bool SplatterAt(f32 x, f32 y)
     {
         const Mark& m = sSplatterMarks[i];
         // Dry blood leaves no track, nor does a drop.
-        if (m.mBorn > now - kMarkSeconds * 0.5 && m.mWidth > 0.08f && fabsf(m.mX - x) < m.mWidth * 0.5f + kTyre && fabsf(m.mY - y) < m.mWidth * 0.5f + kTyre)
+        if (m.mBorn > now - kMarkSeconds * 0.5 && m.mBorn <= now && m.mWidth > 0.08f && fabsf(m.mX - x) < m.mWidth * 0.5f + kTyre && fabsf(m.mY - y) < m.mWidth * 0.5f + kTyre)
         {
             return true;
         }
@@ -995,6 +1222,7 @@ void DrawGround()
         DrawPool(view, look, b, static_cast<f32>(age));
     }
     PortWetBlood::End();
+    DrawPieces(layer, false);
 }
 
 void DrawWalls(s32 x, s32 y, s32 z)
@@ -1019,20 +1247,43 @@ void DrawWalls(s32 x, s32 y, s32 z)
         {
             continue;
         }
-        // It opens as it hits, then runs down from its top.
         const f32 age = static_cast<f32>(now - m.mBorn);
-        const f32 open = 0.4f + 0.6f * Smooth(age / kBurstSeconds), run = open * (1.0f - 0.55f * expf(-age / kSeepSeconds));
-        Vert verts[8];
-        for (s32 k = 0; k < 4; k++)
+        const u32 colour = PortWetBlood::Mark(age);
+        const Look look = LookOf(m.mShape);
+        // A rectangle on the face, from up the wall down.
+        const auto draw = [&](f32 u, f32 top, f32 bottom, f32 width, f32 alpha)
         {
-            const f32 along = m.mU + (k == 1 || k == 2 ? 0.5f : -0.5f) * m.mWidth * open;
-            const f32 up = z + m.mV + (0.5f - (k >= 2 ? run : 0.0f)) * m.mHeight;
-            const f32 wx = m.mFace == kLeft ? x : m.mFace == kRight ? x + 1.0f : x + along;
-            const f32 wy = m.mFace == kTop ? y : m.mFace == kBottom ? y + 1.0f : y + along;
-            GroundVert(view, Rhw(view, up), wx, wy, up, &verts[k]);
+            Vert verts[8];
+            for (s32 k = 0; k < 4; k++)
+            {
+                const f32 along = u + (k == 1 || k == 2 ? 0.5f : -0.5f) * width;
+                const f32 v = k >= 2 ? bottom : top, up = z + (v < 0.0f ? 0.0f : v);
+                const f32 wx = m.mFace == kLeft ? x : m.mFace == kRight ? x + 1.0f : x + along;
+                const f32 wy = m.mFace == kTop ? y : m.mFace == kBottom ? y + 1.0f : y + along;
+                GroundVert(view, Rhw(view, up), wx, wy, up, &verts[k]);
+            }
+            DrawMark(look, gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * left * alpha), colour);
+        };
+        // It opens as it hits, sags a little and thins as it runs off.
+        const f32 open = 0.4f + 0.6f * Smooth(age / kBurstSeconds), sag = 0.25f * m.mHeight * (1.0f - expf(-age / kSeepSeconds));
+        draw(m.mU, m.mV + 0.5f * m.mHeight * open, m.mV - 0.5f * m.mHeight * open - sag, m.mWidth * open,
+             1.0f - (m.mNumStreams ? 0.25f * Smooth(age / 8.0f) : 0.0f));
+        for (s32 n = 0; n < m.mNumStreams; n++)
+        {
+            const Stream& s = m.mStreams[n];
+            if (age <= s.mDelay)
+            {
+                continue;
+            }
+            // Slower and slower, hanging now and then before it runs on.
+            const f32 t = Unit((age - s.mDelay) / s.mSeconds), turns = 6.2832f * s.mStops;
+            const f32 way = 1.0f - powf(1.0f - Unit(t + 0.9f * sinf(turns * t) / turns), 1.4f);
+            const f32 tip = s.mV - s.mLength * way;
+            draw(s.mU, s.mV + s.mWidth, tip - 0.3f * s.mWidth, s.mWidth, 0.95f);
+            // The drop at its tip.
+            const f32 drop = s.mWidth * (1.7f - 0.5f * t);
+            draw(s.mU, tip + 0.9f * drop, tip - 0.6f * drop, drop, 1.0f);
         }
-        const u32 colour = PortWetBlood::Mark(now - m.mBorn);
-        DrawMark(LookOf(m.mShape), gLightingDrawFlag | 0x2180u, verts, static_cast<u32>(kGroundAlpha * left), colour);
         PortWetBlood::End();
     }
 }
@@ -1042,9 +1293,10 @@ void Reset()
     memset(sSplatterMarks, 0, sizeof(sSplatterMarks));
     memset(sDropMarks, 0, sizeof(sDropMarks));
     memset(sWalls, 0, sizeof(sWalls));
+    memset(sPieces, 0, sizeof(sPieces));
     memset(sBodies, 0, sizeof(sBodies));
     memset(sWounds, 0, sizeof(sWounds));
-    sSplatter.mNext = sDrops.mNext = sNextWall = sNextBody = 0;
-    sLastWall = -1e9;
+    sSplatter.mNext = sDrops.mNext = sNextWall = sNextBody = sNextPiece = 0;
+    sLastWall = sLastPiece = -1e9;
 }
 } // namespace PortGore
