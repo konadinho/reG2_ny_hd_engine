@@ -7,6 +7,7 @@
 #include "frame_loop.hpp"
 #include "gbh_graphics.hpp"
 #include "gtx_0x106C.hpp"
+#include "registry.hpp"
 #include "net_hooks.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
@@ -21,6 +22,7 @@ u32 port_HiresStyleEpoch();
 void port_SetGlass(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version);
 void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version, const f32* pCorners, const u32* pColours,
                         s32 count, bool additive);
+void port_PlayClip(const char* pPath, float gain, float pan, float rate);
 #endif
 
 namespace PortGlass
@@ -510,6 +512,25 @@ bool OffView(const Car* pCar)
     return OffScreen(view, Rhw(view, z), pCar->mCarSprite->mXy.x.ToFloat(), pCar->mCarSprite->mXy.y.ToFloat());
 }
 
+// A pane breaking (data/hires/fx/glass_smash.wav): quiet, at the SFX volume, fainter and to one side the farther the
+// car is from the middle of the view.
+void Smash(f32 x, f32 y, u32 seed)
+{
+    if (!gViewCamera)
+    {
+        return;
+    }
+    const View view = CameraView(gViewCamera);
+    const f32 dx = x - view.mX, dy = y - view.mY;
+    const f32 near = 1.0f - sqrtf(dx * dx + dy * dy) / 10.0f;
+    const f32 pan = dx / 8.0f;
+    if (near > 0.0f)
+    {
+        port_PlayClip("data/hires/fx/glass_smash.wav", 0.35f * (near > 1.0f ? 1.0f : near) * gRegistry.Get_Sound_Setting("SFXVol", 127) / 127.0f,
+                      pan < -0.6f ? -0.6f : (pan > 0.6f ? 0.6f : pan), 0.92f + 0.18f * Frac(seed >> 5));
+    }
+}
+
 const s32 kShardTex = 8;
 u32 sShardPixels[kShardTex * kShardTex];
 } // namespace
@@ -656,6 +677,10 @@ void Hit(Car* pCar, Object* pBullet)
     const f32 x = pSprite->mXy.x.ToFloat() + px * cos + py * sin, y = pSprite->mXy.y.ToFloat() - px * sin + py * cos;
     const s32 count = shatters ? 10 + static_cast<s32>(seed % 11) : 2 + static_cast<s32>(seed % 3);
     const f32 out = shatters ? 0.12f : 0.06f;
+    if (shatters)
+    {
+        Smash(x, y, seed);
+    }
     Throw(pCar, x + wx * out, y + wy * out, pSprite->mZpos.ToFloat(), wx, wy, count, !shatters, seed);
 }
 

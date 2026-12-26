@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <mutex>
 #include <vector>
+#include <string>
+#include <map>
 
 #undef fopen
 
@@ -671,6 +673,34 @@ void MixSampleTimed(Sample* s, float* out, const MixWindow& window)
     }
 }
 
+// The port's own one-shot sounds (port_PlayClip): a WAV once, on top of the game's voices.
+struct ClipVoice
+{
+    const std::vector<float>* mpClip; // mono at kOutRate, NULL free
+    double mPos;
+    float mStep, mLeft, mRight;
+};
+ClipVoice sClipVoices[4];
+
+void MixClips(float* out, int frames)
+{
+    for (ClipVoice& v : sClipVoices)
+    {
+        for (int i = 0; v.mpClip && i < frames; i++, v.mPos += v.mStep)
+        {
+            const size_t k = (size_t)v.mPos;
+            if (k + 1 >= v.mpClip->size())
+            {
+                v.mpClip = NULL;
+                break;
+            }
+            const float f = (float)(v.mPos - (double)k), s = (*v.mpClip)[k] * (1.0f - f) + (*v.mpClip)[k + 1] * f;
+            out[i * 2] += s * v.mLeft;
+            out[i * 2 + 1] += s * v.mRight;
+        }
+    }
+}
+
 Uint64 sMixedUntil;
 
 void SDLCALL AudioCallback(void*, SDL_AudioStream* stream, int additional, int)
@@ -697,6 +727,7 @@ void SDLCALL AudioCallback(void*, SDL_AudioStream* stream, int additional, int)
                     MixSampleTimed(s, mix.data(), window);
                 }
             }
+            MixClips(mix.data(), frames);
             for (Stream* s : sDriver->mStreams)
             {
                 if (s->mStatus == SMP_PLAYING && StreamReady(s))
@@ -883,6 +914,59 @@ DXDEC S32 AILCALL AIL_waveOutOpen(HDIGDRIVER FAR* drvr, LPHWAVEOUT FAR*, S32, LP
     lock.unlock();
     SDL_ResumeAudioStreamDevice(sDevice);
     return 0;
+}
+
+// Plays the WAV at pPath (also looked for under GTA2_DIR) once: gain 0 to 1, pan -1 left to 1 right, rate 1 as
+// recorded. With four already playing, or without sound or the file, nothing.
+void port_PlayClip(const char* pPath, float gain, float pan, float rate)
+{
+    static std::map<std::string, std::vector<float>> sClips;
+    LOCK;
+    if (!sDriver || gain <= 0.0f)
+    {
+        return;
+    }
+    auto it = sClips.find(pPath);
+    if (it == sClips.end())
+    {
+        it = sClips.emplace(pPath, std::vector<float>()).first;
+        SDL_AudioSpec spec;
+        Uint8* pData = NULL;
+        Uint32 bytes = 0;
+        bool loaded = SDL_LoadWAV(pPath, &spec, &pData, &bytes);
+        if (!loaded && getenv("GTA2_DIR"))
+        {
+            loaded = SDL_LoadWAV((std::string(getenv("GTA2_DIR")) + "/" + pPath).c_str(), &spec, &pData, &bytes);
+        }
+        if (loaded)
+        {
+            const SDL_AudioSpec mono = {SDL_AUDIO_F32, 1, kOutRate};
+            Uint8* pOut = NULL;
+            int outBytes = 0;
+            if (SDL_ConvertAudioSamples(&spec, pData, (int)bytes, &mono, &pOut, &outBytes))
+            {
+                it->second.assign((const float*)pOut, (const float*)pOut + outBytes / sizeof(float));
+                SDL_free(pOut);
+            }
+            SDL_free(pData);
+        }
+    }
+    if (it->second.empty())
+    {
+        return;
+    }
+    for (ClipVoice& v : sClipVoices)
+    {
+        if (!v.mpClip)
+        {
+            v.mPos = 0;
+            v.mStep = rate;
+            v.mLeft = gain * SDL_min(1.0f, 1.0f - pan);
+            v.mRight = gain * SDL_min(1.0f, 1.0f + pan);
+            v.mpClip = &it->second;
+            return;
+        }
+    }
 }
 
 void port_PauseAudio(bool pause)
