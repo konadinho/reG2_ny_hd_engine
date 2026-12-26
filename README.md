@@ -33,10 +33,15 @@ Downtown with every NYC 1999 setting on. Captured from the game, at 1080p.
 
 ## What this fork adds
 
-Everything is a setting in the game's registry file (`gta2_registry.ini`). **A new profile, or an older one the first time this build opens it, gets all of them on**
-(HD GROUND stays on the new tile set), and the dusk window and night tint of the mod's look set. A setting the profile already holds is
-never changed, and one you switch off stays off. With all of them off the game runs as upstream reG2 does. Two extra
-options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause menus, switch them on and off live.
+Everything is a setting in the game's registry file (`gta2_registry.ini`), and every one has an entry on two extra
+options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause menus. They switch live, during a level
+(NYC1999 ART from the next level). With all of them off the game runs as upstream reG2 does.
+
+**On a first start most of them are on**, with the mod's dusk and night tint; an older profile gets the same the first
+time this build opens it. A setting the profile already holds is never changed, and one you switch off stays off. The
+newest ones wait for you: BLOOD SKIDS, SHATTERED GLASS and SUN ON CARS start off, GORE LEVEL at 0 and REFLECTIONS on
+CLASSIC. **NYC1999 LOOK**, the entry at the top of the first page, set to ON gives the mod's whole look (skids and glass
+on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 
 | Patch | Menu entry | Key |
 |---|---|---|
@@ -48,14 +53,19 @@ options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause 
 | Lit windows and signs (emissive masks) | GLOWING WINDOWS | `gl_emissive` |
 | Light thrown by the glowing windows | WINDOW LIGHT | `gl_emissive_lights` |
 | Paint and glass specular on cars | CAR GLOSS | `gl_sprite_specular` |
-| Daytime car reflections | DAY REFLECTIONS | `gl_day_reflections` |
+| Car reflections: CLASSIC mirrors the sky by day, FULL the hour's sky, the sun, the walls around the car and the lights at night | REFLECTIONS (OFF, CLASSIC, FULL) | `gl_reflections_mode`, `gl_day_reflections` |
+| The sun's highlight on paint, glass and chrome, not in a building's shade; FULL reflections include it | SUN ON CARS | `gl_sun_glint` |
 | Skinnable minimap bezel | NYC1999 MINIMAP | `port_minimap_custom` |
 | Car name at the bottom of the screen, backdrop behind the mission brief | CAR NAME AT BOTTOM, BRIEF BACKDROP | `hud_carname_bottom`, `hud_brief_backdrop` |
 | In-between frames for walking pedestrians and the player, a slow standing series with an occasional fidget, weapon-specific standing poses and a draw animation | SMOOTH WALKING | `gl_ped_inbetweens` |
 | Sun shadows cast by the block grid, with the season | SUN SHADOWS, SUN STRENGTH, SEASON | `gl_sun_shadows`, `gl_sun_strength`, `gl_sun_day_of_year` |
 | Sprite shadows that follow the sun | SHADOWS FOLLOW SUN | `gl_sprite_sun_shadows` |
-| Gibs, also for kills by cars | GIBS, GIBS BY CARS | `gibs`, `gibs_car` |
-| Wet blood pools and tyre tracks with a sun glint | WET BLOOD | `gl_wet_blood` |
+| Gibs, also for kills by cars; from GORE LEVEL 1 larger parts that fly, bounce and bleed, at 3 a shotgun tears an arm off | GIBS, GIBS BY CARS | `gibs`, `gibs_car` |
+| More blood. 1: splatter flies the way the hit went, bursts and soaks in. 2: also spreading pools and trails behind the wounded. 3: also blood that runs down walls and spills at their foot, and blood on peds | GORE LEVEL (0 to 3) | `gl_gore_level` |
+| Tyres that ran through blood, or over someone, paint red tracks until they run dry | BLOOD SKIDS | `gl_blood_skids` |
+| Fresh blood with a dull sheen that dries dark | WET BLOOD | `gl_wet_blood` |
+| How strong that sheen is | WET LOOK (0 to 100) | `gl_wet_blood_strength` |
+| Shot car windows get ragged holes and cracks, then shatter after 3 to 5 bullets, with falling glass and a sound | SHATTERED GLASS | `gl_shattered_glass` |
 | HD GROUND, a switch between two sets of HD ground tiles | HD GROUND | `gl_hires_ground_set` |
 
 The changes are in `port/` (renderer, lighting, day and night, settings and menus) with small hooks in `Source/`
@@ -77,14 +87,17 @@ The mod's repository has the art, the scripts and the full install guide (Window
    result over the stock reG2 folder, or into `tools\reg2-fork\reG2-windows-x64`.
 3. **Start it** with `GTA2_DIR` set to the game folder, e.g. `$env:GTA2_DIR = "C:\gta_2_nyc_1999\game\reg2-data"`
    and then `reg2.exe`.
-4. Everything starts on. Open **NYC1999 LOOK** and **NYC1999 EFFECTS** in OPTIONS to switch parts off.
+4. Open **NYC1999 LOOK** in OPTIONS and set its first entry to ON for the whole look. Switch single parts on and off
+   there and on **NYC1999 EFFECTS**.
 
 **Tips**
 
 - The first start may take longer than the next ones.
 - Saves and settings stay in the game folder (`gta2_registry.ini`, `player\`).
-- If it runs slowly, turn off, in this order: SUN SHADOWS, SHADOWS FOLLOW SUN, WINDOW LIGHT, DAY REFLECTIONS.
+- If it runs slowly, turn off, in this order: SUN SHADOWS, SHADOWS FOLLOW SUN, WINDOW LIGHT, REFLECTIONS.
   The **NYC1999 LOOK** entry at the top of the first page sets everything at once.
+- A greyed entry needs another one: BLOOD SKIDS needs BLOOD EFFECTS and GORE LEVEL needs BLOOD (both on the GAME page),
+  WET LOOK needs WET BLOOD, SHATTERED GLASS needs HD TEXTURES, REFLECTIONS and SUN ON CARS need CAR GLOSS.
 - Nothing shows the mod's art? Check NYC1999 ART is on, and that `data\nyc1999` exists in the game folder.
 - A pad, mouse and keyboard all work, as in reG2.
 - macOS and Linux: build the engine from source. The mod's data folder is the same.
