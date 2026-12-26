@@ -169,7 +169,7 @@ Piece sPieces[kMaxPieces];
 s32 sNextPiece;
 f64 sLastPiece = -1e9;
 const s32 kLimbSprite = 89; // as gibs.cpp's
-const f32 kPieceScale = 0.85f; // times the sprite's own size
+const f32 kPieceScale = 0.45f; // times the sprite's own size
 const f32 kPieceHeight = 0.3f, kPieceOnWall = 0.42f; // where it leaves the body, and hits a wall
 
 s32 sLayer = -1;
