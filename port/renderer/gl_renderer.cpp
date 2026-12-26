@@ -354,25 +354,50 @@ const char* kSceneFS =
     // the glint wider and weaker (Toksvig), so that it does not shimmer.
     "vec3 SunHighlight(vec3 n, float spread, float gloss, float glass, vec3 base)\n"
     "{\n"
-    "    float sharp = mix(90.0, 220.0, glass);\n"
+    "    float sharp = mix(90.0, 130.0, glass);\n"
     "    float soft = sharp * spread / (spread + sharp * (1.0 - spread));\n"
     "    float ndh = max(dot(n, normalize(uSunDir + vec3(0.0, 0.0, 1.0))), 0.0);\n"
-    "    float tight = mix(0.95, 1.30, glass) * (1.0 + soft) / (1.0 + sharp) * pow(ndh, soft);\n"
+    "    float tight = mix(0.95, 1.05, glass) * (1.0 + soft) / (1.0 + sharp) * pow(ndh, soft);\n"
     "    return SunColour() * gloss * (vec3(tight) + base * (0.55 * (1.0 - glass) * pow(ndh, 9.0)));\n"
+    "}\n"
+    // What a car's window mirrors: a smooth patch of open sky, sky its mean colour, brighter toward the sun. A tilted,
+    // curved window squeezes a wide strip of the sky's picture, and its skyline swept round like a panorama as the car
+    // turned.
+    "vec3 DayMean()\n"
+    "{\n"
+    "    return (textureLod(uDayEnv, vec2(0.0, 0.25), 8.0).rgb + textureLod(uDayEnv, vec2(0.5, 0.25), 8.0).rgb) * 0.5;\n"
+    "}\n"
+    "vec3 GlassSky(vec3 sky, vec3 r, float sunVis)\n"
+    "{\n"
+    "    float sunward = uSun > 0.0 ? dot(r.xy, normalize(uSunDir.xy)) * (1.0 - uNight) : 0.0;\n"
+    "    return sky * (1.0 + 0.45 * sunward * mix(0.4, 1.0, sunVis)) * mix(1.12, 0.92, clamp(r.z, 0.0, 1.0));\n"
+    "}\n"
+    // The window over its dark cabin c, with reflected env: two surfaces of glass send back 8 % seen square on, more at a
+    // slant. The sky is several times brighter than a cabin, which the pictures' range does not hold (3.2).
+    "vec3 Window(vec3 c, vec3 env, float nz, float share)\n"
+    "{\n"
+    "    float f = 0.08 + 0.92 * pow(1.0 - clamp(nz, 0.0, 1.0), 5.0);\n"
+    "    return mix(c, min(c * 0.70 * (1.0 - f) + env * min(f * 3.2, 0.7), vec3(0.95)), share);\n"
     "}\n"
     // REFLECTIONS set to FULL (P22): what a surface of normal n mirrors to an eye straight above it. The hour's sky, as
     // much of it as is open above; below the roofs of the buildings within three blocks, their walls' mean colour in the
     // hour's light, a wall in the sun brighter than one in shade, and by night the glow of their windows and signs.
-    "vec3 Mirrored(vec3 n, float sunVis)\n"
+    "vec3 Mirrored(vec3 n, float sunVis, float glass)\n"
     "{\n"
     "    vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);\n"
     "    float turn = abs(r.x) + abs(r.y) > 1e-5 ? atan(r.y, r.x) * 0.15915494 : 0.0;\n"
     "    float up = asin(clamp(r.z, -0.9999, 0.9999)) * 0.63661977;\n"
     "    float v = 0.5 - up * 0.5;\n"
     // Straight up the picture's columns meet: the nearer to it, the wider the read, or a flat roof shows them as wedges.
-    "    float lod = max(1.5, 0.5 - 2.0 * log2(clamp(length(r.xy), 0.05, 1.0)));\n"
+    "    float lod = clamp(1.0 - 4.0 * log2(clamp(length(r.xy), 0.05, 1.0)), 3.0, 8.0);\n"
     "    vec3 sky = textureLod(uSkies, vec3(turn + uSky.y, v, uSky.x), lod).rgb;\n"
     "    if (uSkyBlend > 0.0) sky = mix(sky, textureLod(uSkies, vec3(turn + uSky.w, v, uSky.z), lod).rgb, uSkyBlend);\n"
+    "    if (glass > 0.0)\n"
+    "    {\n"
+    "        vec3 mean = (textureLod(uSkies, vec3(0.0, 0.25, uSky.x), 8.0).rgb + textureLod(uSkies, vec3(0.5, 0.25, uSky.x), 8.0).rgb) * 0.5;\n"
+    "        if (uSkyBlend > 0.0) mean = mix(mean, (textureLod(uSkies, vec3(0.0, 0.25, uSky.z), 8.0).rgb + textureLod(uSkies, vec3(0.5, 0.25, uSky.z), 8.0).rgb) * 0.5, uSkyBlend);\n"
+    "        sky = mix(sky, GlassSky(mean, r, sunVis), glass);\n"
+    "    }\n"
     "    float open = uAo > 0.0 ? 1.0 - 0.7 * textureLod(uAoUp, (vWorld * 2.0 + 0.5) / uAoGrid, 0.0).r : 1.0;\n"
     "    sky *= open * mix(0.60, 1.0, sunVis);\n"
     "    if (uHasWalls == 0) return sky;\n"
@@ -383,7 +408,7 @@ const char* kSceneFS =
     "    float f = fract(at);\n"
     "    vec2 uv = vWorld.xy / 256.0;\n"
     "    vec4 wall = mix(textureLod(uWalls, vec3(uv, a), 0.0), textureLod(uWalls, vec3(uv, b), 0.0), f);\n"
-    "    float hit = smoothstep(-0.05, 0.05, wall.a - up) * smoothstep(0.02, 0.10, wall.a);\n"
+    "    float hit = smoothstep(-0.05 - 0.20 * glass, 0.05 + 0.20 * glass, wall.a - up) * smoothstep(0.02, 0.10, wall.a);\n"
     "    if (hit <= 0.0) return sky;\n"
     "    vec3 light = uAmbient / 255.0;\n"
     "    if (uSun > 0.0)\n"
@@ -567,7 +592,7 @@ const char* kSceneFS =
     "        if (uDayReflections == 2) specGlow = min(gSpec + min(gSheen * 0.35, vec3(0.22)), vec3(0.95)) * t.a;\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
     "    }\n"
-    // CLASSIC (P14) alone, kept as it was to the last bit.
+    // CLASSIC (P14) alone, kept as it was but for the windows and the sky straight up.
     "    if (dayReflActive && !carLight)\n"
     "    {\n"
     "        vec4 nSample = texture(uNormal, uv);\n"
@@ -585,17 +610,19 @@ const char* kSceneFS =
     "            float az = (abs(refl.x) + abs(refl.y) > 1e-5) ? atan(refl.y, refl.x) : 0.0;\n"
     "            float envU = az * 0.15915494 + 0.5 + vWorld.x * 0.065 + vWorld.y * 0.045;\n"
     "            float envV = 0.5 - asin(clamp(refl.z, -0.9999, 0.9999)) * 0.31830989;\n"
-    "            vec3 envCol = textureLod(uDayEnv, vec2(envU, envV), 0.60).rgb;\n"
+    "            vec3 envCol = textureLod(uDayEnv, vec2(envU, envV), clamp(-4.0 * log2(clamp(length(refl.xy), 0.05, 1.0)), 0.60, 8.0)).rgb;\n"
     "            float fresnel = 0.52 + 0.48 * pow(1.0 - clamp(worldN.z, 0.0, 1.0), 1.25);\n"
     "            float glass = smoothstep(0.58, 0.95, glossW);\n"
     "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * dayShare * nCov, 0.0, 0.72);\n"
     "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * dayShare * nCov * t.a;\n"
+    "            vec3 bare = oColor.rgb;\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
     "            float headroom = max(0.95 - basePeak, 0.0);\n"
     "            vec3 mixed = mix(oColor.rgb, envCol, mixW);\n"
     "            vec3 sheen = min(envCol * sheenStr, vec3(headroom * 0.75));\n"
     "            vec3 cap = max(oColor.rgb, vec3(0.95));\n"
     "            oColor.rgb = min(mixed + sheen, cap);\n"
+    "            if (glass > 0.0) oColor.rgb = mix(oColor.rgb, Window(bare, GlassSky(DayMean(), refl, 1.0) * t.a, worldN.z, dayShare * nCov), glass);\n"
     "        }\n"
     "    }\n"
     // SUN ON CARS (P19) and FULL (P22).
@@ -613,6 +640,12 @@ const char* kSceneFS =
     "            float nz = max((nSample.z - 128.0 / 255.0) * (255.0 / 127.0), 0.05);\n"
     "            vec3 worldN = normalize(vec3(tU * nxy.x + tV * nxy.y, nz));\n"
     "            float glass = smoothstep(0.58, 0.95, glossW);\n"
+    // A window's glint is so sharp that it would show the mask's 8 bit steps as dots: its normal is read smoothed (and its length, which the same steps change, not at all).
+    "            if (glass > 0.9)\n"
+    "            {\n"
+    "                vec3 g = (textureLod(uNormal, uv, 2.0).xyz - vec3(128.0 / 255.0)) * (255.0 / 127.0);\n"
+    "                worldN = normalize(vec3(tU * g.x + tV * g.y, max(g.z, 0.05)));\n"
+    "            }\n"
     "            bool full = uDayReflections == 2;\n"
     "            if (dayReflActive)\n"
     "            {\n"
@@ -623,10 +656,11 @@ const char* kSceneFS =
     // With SUN ON CARS the sky stands still: its brightest part is where the sun is, and a car in shade mirrors less.
     "            float envU = az * 0.15915494 + 0.5 + (glint ? uEnvTurn : vWorld.x * 0.065 + vWorld.y * 0.045);\n"
     "            float envV = 0.5 - asin(clamp(refl.z, -0.9999, 0.9999)) * 0.31830989;\n"
-    "            vec3 envCol = full ? Mirrored(worldN, sunVis) : textureLod(uDayEnv, vec2(envU, envV), max(0.60, 0.5 - 2.0 * log2(clamp(length(refl.xy), 0.05, 1.0)))).rgb;\n"
+    "            vec3 envCol = full ? Mirrored(worldN, sunVis, glass) : textureLod(uDayEnv, vec2(envU, envV), clamp(1.0 - 4.0 * log2(clamp(length(refl.xy), 0.05, 1.0)), 3.0, 8.0)).rgb;\n"
+    "            if (!full && glass > 0.0) envCol = mix(envCol, GlassSky(DayMean(), refl, sunVis), glass);\n"
     "            if (glint && !full) envCol *= mix(0.60, 1.0, sunVis);\n"
     "            float fresnel = 0.52 + 0.48 * pow(1.0 - clamp(worldN.z, 0.0, 1.0), 1.25);\n"
-    // From above glass is darker than the paint: a dark cabin behind a few per cent of sky, until it catches the sun.
+    "            vec3 bare = oColor.rgb;\n"
     "            float mixW = clamp(glossW * (0.40 + 0.04 * glass) * fresnel * reflShare * nCov, 0.0, 0.72);\n"
     "            float sheenStr = glossW * (0.12 - 0.05 * glass) * fresnel * reflShare * nCov * t.a;\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
@@ -635,11 +669,12 @@ const char* kSceneFS =
     "            vec3 sheen = min(envCol * sheenStr, vec3(headroom * 0.75));\n"
     "            vec3 cap = max(oColor.rgb, vec3(0.95));\n"
     "            oColor.rgb = min(mixed + sheen, cap);\n"
+    "            if (glass > 0.0) oColor.rgb = mix(oColor.rgb, Window(bare, envCol * t.a, worldN.z, reflShare * nCov), glass);\n"
     "            }\n"
     "            if (glint && sunVis > 0.0)\n"
     "            {\n"
     // Added to what is left below white, so that white paint and chrome keep their shape.
-    "                vec3 light = min(SunHighlight(worldN, min(length(vec3(nxy, nSample.z * 2.0 - 1.0)), 1.0), glossW, glass, oColor.rgb), vec3(1.0)) * (uSunGlint * sunVis * nCov * t.a);\n"
+    "                vec3 light = min(SunHighlight(worldN, glass > 0.9 ? 1.0 : min(length(vec3(nxy, nSample.z * 2.0 - 1.0)), 1.0), glossW, glass, oColor.rgb), vec3(1.0)) * (uSunGlint * sunVis * nCov * t.a);\n"
     "                oColor.rgb += light * max(vec3(0.97) - oColor.rgb, vec3(0.0));\n"
     "                glintGlow = max(light - 0.35, vec3(0.0)) * 0.20;\n"
     "            }\n"
@@ -2048,8 +2083,8 @@ void GLRenderer::UploadSkies(s32 width, s32 height, s32 layers, const u32* pRgba
     for (s32 w = width, h = height;; levels++)
     {
         gl.glTexImage3D(GL_TEXTURE_2D_ARRAY, levels, GL_RGBA8, w, h, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, &level[0]);
-        // Reflections are read near the top of the chain only.
-        if (levels == 4 || w == 1 || h == 1)
+        // To the end of the chain: windows and flat roofs mirror the sky's mean colour.
+        if (w == 1 || h == 1)
         {
             break;
         }
