@@ -153,7 +153,8 @@ const s32 kLowHealth = 40;
 struct Piece
 {
     u32 mPed;
-    s32 mKind; // the limb's sprite, 0 to 5
+    s32 mKind; // the limb's sprite, 0 to 5: the HD art has lumps of meat there (scripts/build_meat_chunks.py)
+    f32 mSize;
     f32 mX, mY, mZ; // thrown from; the floor's height
     f32 mHitX, mHitY; // where it first lands, or the wall it hits
     f32 mRestX, mRestY;
@@ -168,7 +169,7 @@ Piece sPieces[kMaxPieces];
 s32 sNextPiece;
 f64 sLastPiece = -1e9;
 const s32 kLimbSprite = 89; // as gibs.cpp's
-const f32 kPieceScale = 1.3f; // times the sprite's own size, which is lost in the blood
+const f32 kPieceScale = 0.85f; // times the sprite's own size
 const f32 kPieceHeight = 0.3f, kPieceOnWall = 0.42f; // where it leaves the body, and hits a wall
 
 s32 sLayer = -1;
@@ -639,6 +640,7 @@ void ThrowPiece(u32 ped, s32 kind, f32 x, f32 y, f32 z, f32 angle, f32 reach)
     sNextPiece = (sNextPiece + 1) % kMaxPieces;
     p.mPed = ped;
     p.mKind = kind;
+    p.mSize = 0.75f + 0.5f * Random();
     p.mX = x;
     p.mY = y;
     p.mZ = z;
@@ -713,7 +715,7 @@ void DrawPieces(s32 layer, bool flying)
         Look look = {-1, NULL, pIndex->mWidth - 0.3f, pIndex->mHeight - 0.3f};
         look.mpTexture = gTextureCache_15D8->GetSpriteTexture(sprite_types_enum::code_obj2_8, sprite, palette_types_enum::sprites_2, 0);
         // Nearer the eye the higher it is, more than the map's perspective alone would have it.
-        const f32 scale = kPieceScale / 64.0f * (1.0f + 0.7f * up), left = Unit((static_cast<f32>(kPoolSeconds) - age) / static_cast<f32>(kPoolFade));
+        const f32 scale = p.mSize * kPieceScale / 64.0f * (1.0f + 0.7f * up), left = Unit((static_cast<f32>(kPoolSeconds) - age) / static_cast<f32>(kPoolFade));
         const f32 length = pIndex->mHeight * scale, width = pIndex->mWidth * scale;
         const f32 off = 0.015f + 0.5f * up;
         DrawFlat(view, look, x + off, y + off, p.mZ, turn, length, width, 0.45f * left * (1.0f - 0.5f * Unit(up)), 0x000000);
@@ -734,11 +736,11 @@ s32 Pieces(Ped* pPed)
     {
         return 0; // over a slope or water the game's particles find their way
     }
-    static const s32 kKinds[] = {1, 0, 2, 3, 4, 5}; // the body, the head, the arms, the legs
+    static const s32 kKinds[] = {1, 2, 3, 4, 5, 0, 2, 3, 0};
     const Wound* pW = FindWound(pPed->mId);
     const bool aimed = pW && pW->mHit != kNoHit && Now() - pW->mTime < kHitKills && (pW->mDirX != 0.0f || pW->mDirY != 0.0f);
     const bool blast = !pW || pW->mHit != kByCar;
-    const s32 count = 6;
+    const s32 count = GTA2_COUNTOF_S(kKinds);
     const f32 way = aimed ? atan2f(pW->mDirY, pW->mDirX) : 6.2832f * Random();
     for (s32 i = 0; i < count; i++)
     {
@@ -901,7 +903,7 @@ void Death(Ped* pPed)
     {
         Spray(x, y, g, angle, 3.1416f, 14, reach * 0.9f, size * 0.8f, kBlastWallReach);
     }
-    // A shotgun takes an arm off.
+    // A shotgun tears a piece out.
     if (level >= 3 && cause == ped_death_cause::shotgun_19 && PortSettings::Gibs() && !bStartNetworkGame && Floor(x, y, g))
     {
         ThrowPiece(pPed->mId, Random() < 0.5f ? 2 : 3, x, y, g, angle + 0.6f * Around(), 0.6f + 0.8f * Random());

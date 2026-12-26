@@ -60,7 +60,7 @@ on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 | In-between frames for walking pedestrians and the player, a slow standing series with an occasional fidget, weapon-specific standing poses and a draw animation | SMOOTH WALKING | `gl_ped_inbetweens` |
 | Sun shadows cast by the block grid, with the season | SUN SHADOWS, SUN STRENGTH, SEASON | `gl_sun_shadows`, `gl_sun_strength`, `gl_sun_day_of_year` |
 | Sprite shadows that follow the sun | SHADOWS FOLLOW SUN | `gl_sprite_sun_shadows` |
-| Gibs, also for kills by cars; from GORE LEVEL 1 larger parts that fly, bounce and bleed, at 3 a shotgun tears an arm off | GIBS, GIBS BY CARS | `gibs`, `gibs_car` |
+| Gibs, also for kills by cars; from GORE LEVEL 1 chunks of meat that fly, bounce and bleed, at 3 a shotgun tears a piece out | GIBS, GIBS BY CARS | `gibs`, `gibs_car` |
 | More blood. 1: splatter flies the way the hit went, bursts and soaks in. 2: also spreading pools and trails behind the wounded. 3: also blood that runs down walls and spills at their foot, and blood on peds | GORE LEVEL (0 to 3) | `gl_gore_level` |
 | Tyres that ran through blood, or over someone, paint red tracks until they run dry | BLOOD SKIDS | `gl_blood_skids` |
 | Fresh blood with a dull sheen that dries dark | WET BLOOD | `gl_wet_blood` |

@@ -3,7 +3,7 @@
 //      it lands and soaks in, and a pool runs out from under the body in place of the game's
 //   2  larger pools, smears of the bodies run over, a trail of drops behind the wounded
 //   3  blood on the walls beside a kill and on the peds' own sprites, smears where limbs land, larger sprays;
-//      what hits a wall runs down it and spills out at its foot, and a shotgun tears an arm off (with GIBS)
+//      what hits a wall runs down it and spills out at its foot, and a shotgun tears a piece out (with GIBS)
 // With GIBS on, from level 1 the parts of a ped are the port's own: larger, more, flying in an arc over their shadows.
 // Purely visual, as BLOOD EFFECTS: it reads hits and health, draws no game random numbers and changes nothing the
 // simulation reads. The shapes are the game's pool of blood, or data\hires\fx\blood_splat_NN.png where there are any.
