@@ -40,6 +40,7 @@ void port_SetHiresGroundSet(bool previous);
 void port_SetEmissive(bool enabled);
 void port_SetSpriteSpecular(bool enabled);
 void port_SetDayReflections(bool enabled);
+void port_SetSunGlint(bool enabled);
 void port_SetWetBlood(bool enabled, float look);
 void port_SetPedInbetweens(bool enabled);
 int port_MaxMsaaSamples();
@@ -109,9 +110,7 @@ const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0])
 // The NYC1999 pages: without SDL there is nothing of the mod to set, and no menu line leads to them.
 const Id kNycLookSettings[] = {kNycLook,
                                kNycArtGroup, kNycArt, kNycHdTextures, kNycGroundSet, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
-#if defined(GTA2_NYC_SUN_GLINT)
                                kNycSunOnCars,
-#endif
                                kNycCarLights, kNycSmoothWalking,
                                kHudGroup, kNycMinimap, kNycCarNameBottom, kNycBriefBackdrop};
 const s32 kNumNycLookSettings = sizeof(kNycLookSettings) / sizeof(kNycLookSettings[0]);
@@ -1735,6 +1734,7 @@ Id Requirement(Id id)
         case kNycWindowLight:
             return kNycGlowWindows;
         case kNycDayReflections:
+        case kNycSunOnCars:
             return kNycCarGloss;
         case kNycDusk:
         case kNycSeason:
@@ -2078,6 +2078,8 @@ const wchar_t* Help(Id id)
             return L"CAR PAINT AND GLASS SHINE, THE GLINT FOLLOWING THEIR CURVES";
         case kNycDayReflections:
             return L"THE SKY MIRRORED IN CAR PAINT BY DAY";
+        case kNycSunOnCars:
+            return L"THE SUN GLINTS ON CAR PAINT, GLASS AND CHROME WHERE IT REACHES THEM";
         case kNycCarLights:
             return L"HEADLIGHTS, BRAKE LIGHTS AND SIRENS SET FOR EACH CAR";
         case kNycSmoothWalking:
@@ -2151,6 +2153,11 @@ bool BloodEffects()
 bool BloodSkids()
 {
     return Enabled(kBloodSkids) && Screen(kBloodSkids) != 0;
+}
+
+bool SunOnCars()
+{
+    return Enabled(kNycSunOnCars) && DayNightCycle() && Screen(kNycSunOnCars) != 0;
 }
 
 s32 GoreLevel()
@@ -2293,6 +2300,7 @@ void ApplyRenderOptions()
     port_SetEmissive(gRegistry.Get_Screen_Setting("gl_emissive", 0) != 0);
     port_SetSpriteSpecular(gRegistry.Get_Screen_Setting("gl_sprite_specular", 0) != 0);
     port_SetDayReflections(gRegistry.Get_Screen_Setting("gl_day_reflections", 0) != 0);
+    port_SetSunGlint(gRegistry.Get_Screen_Setting("gl_sun_glint", 0) != 0);
     port_SetWetBlood(Screen(kWetBlood) != 0, WetLookStep() * kWetLookStep / 25.0f);
     port_SetPedInbetweens(gRegistry.Get_Screen_Setting("gl_ped_inbetweens", 0) != 0);
 #endif

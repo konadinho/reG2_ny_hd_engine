@@ -128,7 +128,7 @@ class GLRenderer : public IRenderer
     void SetLights(const RLight* pLights, s32 count, const f32* pAmbient, f32 unlitAmbient);
     void SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength);
     void SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
-    void SetSun(const f32* pDir, f32 share, const f32* pShade);
+    void SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint);
     void SetWet(f32 wetness, f32 dryness);
     void DrawHaze(const RHazeParams& params);
     void AddHeat(const RVertex* pVerts, s32 count, RTexture* pTex, f32 level);
@@ -216,6 +216,7 @@ class GLRenderer : public IRenderer
         // nyc1999: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
         GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
+        GLint mSunGlint, mEnvTurn; // SUN ON CARS (P19)
         GLint mWet, mBloodDry, mWetLook; // WET BLOOD (P18)
         // The uniforms as last set, valid while mEpoch is the renderer's: a program keeps them while others draw.
         u32 mEpoch;
@@ -248,6 +249,7 @@ class GLRenderer : public IRenderer
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;
     s32 mDayEnvLevels = 1;
+    f32 mDayEnvSunU = 0.0f; // where along its width the sky is brightest
     GLuint mDayEnvSampler = 0;
     f32 mNight = 0.0f;
     f32 mLightGrid[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -376,6 +378,7 @@ class GLRenderer : public IRenderer
     s32 mSunGrid[3] = {1, 1, 1};
     s32 mSunTop = 0;
     f32 mSunShare = 0.0f;
+    f32 mSunGlint = 0.0f; // SUN ON CARS: the daylight while on
     f32 mSunDir[3] = {0.0f, 0.0f, 1.0f};
     f32 mSunShade[3] = {1.0f, 1.0f, 1.0f};
     f32 mGamma[3];

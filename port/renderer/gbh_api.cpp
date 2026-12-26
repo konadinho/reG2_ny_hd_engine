@@ -129,6 +129,7 @@ const u8* gpSunCells;
 s32 gSunSize[3];
 bool gSunResend;
 f32 gSunShare;
+f32 gSunGlint; // SUN ON CARS: the daylight while on
 f32 gWindow[4];
 s32 gScreenTable[1700];
 u32 gTextureId;
@@ -258,6 +259,7 @@ bool gPreviousGround = false;
 bool gEmissive = false;
 bool gSpriteSpecular = false;
 bool gDayReflections = false;
+bool gNormals = false; // RenderOptions::Normals
 bool gWetBlood = false;
 bool gDayEnvAttempted = false;
 bool gPedInbetweens = false;
@@ -1258,7 +1260,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             }
             bool hasGloss = false;
-            if ((gSpriteSpecular || gDayReflections) && !sidecarStem.empty())
+            if ((gSpriteSpecular || gNormals) && !sidecarStem.empty())
             {
                 std::string glPath = sidecarStem + "_gloss.png";
                 std::vector<u32> glPx;
@@ -1295,7 +1297,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
             }
             bool hasNormal = false;
-            if (gDayReflections && !sidecarStem.empty())
+            if (gNormals && !sidecarStem.empty())
             {
                 std::string nPath = sidecarStem + "_n.png";
                 std::vector<u32> nPx;
@@ -1422,12 +1424,16 @@ void SyncOptions()
         gWetBlood = wetBlood;
         gTextureEpoch++;
     }
+    if (gRenderer->Options().Normals() != gNormals)
+    {
+        gNormals = !gNormals;
+        gTextureEpoch++;
+    }
     const bool dayRefl = gRenderer->Options().mDayReflections;
     if (dayRefl != gDayReflections)
     {
         gDayReflections = dayRefl;
         gDayEnvAttempted = false;
-        gTextureEpoch++;
         if (!gDayReflections)
         {
             gRenderer->UploadEnvMap(0, 0, 0);
@@ -1968,6 +1974,8 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     const bool sunlit = gSunShare > 0.0f && gpSunCells &&
                         (softShadow || ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1])) &&
                         !(flags & FLAG_INTERNAL_BLIT) && pVerts != gpScreenVerts;
+    // SUN ON CARS turns the normal maps to the world by these positions.
+    const bool placed = gSunGlint > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[1]) && !(flags & FLAG_INTERNAL_BLIT);
     f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     u32 unlit[4];
     const u32 numNear = lit || shadowLit ? NearLights(pVerts + 4, count) : 0;
@@ -2082,7 +2090,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
             rv[i].shade = 0.0f;
             rv[i].lit = 0.0f;
         }
-        if (perPixel || occluded || sunlit)
+        if (perPixel || occluded || sunlit || placed)
         {
             rv[i].wx = pVerts[i + 4].x;
             rv[i].wy = pVerts[i + 4].y;
@@ -3013,13 +3021,14 @@ void port_SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth)
 }
 
 // SUN SHADOWS (port/src/day_night.cpp), once a frame while on: the unit vector toward the sun in map space, its share
-// of the day's light (0 off) and the ambient light's factor in full shade.
-void port_SetSun(const f32* pDir, f32 share, const f32* pShade)
+// of the day's light (0 off) and the ambient light's factor in full shade; with SUN ON CARS, the daylight as glint.
+void port_SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint)
 {
     gSunShare = share;
+    gSunGlint = glint;
     if (gRenderer)
     {
-        gRenderer->SetSun(pDir, share, pShade);
+        gRenderer->SetSun(pDir, share, pShade, glint);
     }
 }
 

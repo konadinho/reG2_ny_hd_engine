@@ -84,7 +84,7 @@ enum Id
     kNycCarNameBottom,
     kNycBriefBackdrop,
     kNycLampMirror, // not built yet: in no page without GTA2_NYC_LAMP_MIRROR
-    kNycSunOnCars,  // not built yet: in no page without GTA2_NYC_SUN_GLINT
+    kNycSunOnCars,  // the sun's highlight on cars
     kNycArt,        // the mod's files in data\nyc1999 (compat/src/crt.cpp)
     kBloodSkids,    // tyres carry blood, and slides through it paint the road (blood_effects.hpp)
     kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
@@ -171,6 +171,7 @@ bool BloodEffects();
 bool BloodSkids();
 // GORE LEVEL, 0 to 3: 0 the game's blood; needs BLOOD.
 s32 GoreLevel();
+bool SunOnCars();
 // SUN SHADOWS: buildings shade the streets by day, from the clock's sun (day_night.hpp, ambient_occlusion.hpp).
 bool SunShadows();
 // SHADOWS FOLLOW SUN: by day the soft sprite shadows fall away from the clock's sun (shadows.cpp); needs SHADOWS SOFT.

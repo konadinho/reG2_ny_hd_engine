@@ -1,7 +1,7 @@
 // A scripted scene for the captures of the drawn effects (BLOOD SKIDS and on), for runs nobody watches:
 //   GTA2_FX_TEST=<tick>:<command>[:<number>...],...
 //     tp:x:y           the player (or the car driven) to that place on the ground
-//     car:x:y:angle    a car there (angle in degrees)
+//     car:x:y:angle[:model[:colour + 1]]    a car there (angle in degrees)
 //     kill:x:y         a ped there, killed at once: a pool of blood
 //     ped:x:y[:health] a ped there
 //     shoot:x:y:angle:model   a bullet of that object model from there, the player's (265 a pistol's, 192 a shotgun's)

@@ -170,6 +170,8 @@ const char* kSceneFS =
     "uniform vec4 uSunGrid;\n"  // the map's size, the top of its highest block
     "uniform vec3 uSunShade;\n" // the ambient light's factor in full shade
     "uniform int uSunDebug;\n"
+    "uniform float uSunGlint;\n" // SUN ON CARS: the daylight, 0 off
+    "uniform float uEnvTurn;\n"  // what turns the sky's brightest part to the sun, in turns
     "uniform sampler2D uEmissive;\n"
     "uniform int uHasEmissive;\n"
     "uniform float uNight;\n"
@@ -332,6 +334,22 @@ const char* kSceneFS =
     "    }\n"
     "    return 1.0 - uAo * occ;\n"
     "}\n"
+    // nyc1999: the sun's colour, #FFC890 at its lowest (12 degrees), #FFF4E0 at noon.
+    "vec3 SunColour()\n"
+    "{\n"
+    "    return mix(vec3(1.0, 0.784, 0.565), vec3(1.0, 0.957, 0.878), smoothstep(0.21, 0.70, uSunDir.z));\n"
+    "}\n"
+    // SUN ON CARS (P19): the sun's highlight on a glossy surface of normal n seen from straight above, small and sharp on
+    // glass and chrome, broad and soft on paint. spread is the length of the normal the mask's mipmap averaged: where it
+    // is short the surface is rough at this size, and the highlight wider and weaker (Toksvig), so that it does not
+    // shimmer.
+    "vec3 SunHighlight(vec3 n, float spread, float gloss, float glass)\n"
+    "{\n"
+    "    float sharp = mix(26.0, 60.0, glass);\n"
+    "    float soft = sharp * spread / (spread + sharp * (1.0 - spread));\n"
+    "    float ndh = max(dot(n, normalize(uSunDir + vec3(0.0, 0.0, 1.0))), 0.0);\n"
+    "    return SunColour() * (mix(0.75, 1.25, glass) * gloss * (1.0 + soft) / (1.0 + sharp) * pow(ndh, soft));\n"
+    "}\n"
     // SUN SHADOWS: how much of the sun reaches the pixel, 1 in the sun, 0 in shade. The ray from just off the surface
     // toward the sun is walked column by column over the map (an exact grid walk, so no column is stepped over). Each
     // column holds its highest run of solid blocks (uSunSpans: its bottom, its top and its solidity, from SetSunVolume);
@@ -470,6 +488,8 @@ const char* kSceneFS =
     "        oColor.rgb = min(oColor.rgb + emissive, vec3(1.0));\n"
     "    }\n"
     "    float dayShare = clamp(1.0 - uNight, 0.0, 1.0);\n"
+    "    bool glint = (uSunGlint > 0.001 && uHasNormal != 0 && uWet < 0.0 && uAdditive == 0);\n"
+    "    vec3 glintGlow = vec3(0.0);\n"
     "    bool dayReflActive = (uDayReflections != 0 && uHasDayEnv != 0 && uHasNormal != 0 && uWet < 0.0 && uAdditive == 0 && dayShare > 0.001);\n"
     "    vec3 specGlow = vec3(0.0);\n"
     // WET BLOOD (P18b): a dull, wide sheen on fresh blood only, no more than about 8 % of a light's colour at WET LOOK 25
@@ -483,7 +503,7 @@ const char* kSceneFS =
     "            if (uSun > 0.0)\n"
     "            {\n"
     "                float ndh = max(dot(gNorm, normalize(uSunDir + vec3(0.0, 0.0, 1.0))), 0.0);\n"
-    "                sheen += mix(vec3(1.0, 0.78, 0.56), vec3(1.0, 0.957, 0.878), smoothstep(0.21, 0.70, uSunDir.z)) * (pow(ndh, 5.0) * 0.05 * sunVis * dayShare);\n"
+    "                sheen += SunColour() * (pow(ndh, 5.0) * 0.05 * sunVis * dayShare);\n"
     "            }\n"
     "            oColor.rgb = min(oColor.rgb + sheen * fresh, vec3(1.0));\n"
     "        }\n"
@@ -498,7 +518,7 @@ const char* kSceneFS =
     "        specGlow = gSpec * t.a;\n"
     "        oColor.rgb = min(oColor.rgb + specGlow + skyTint, vec3(1.0));\n"
     "    }\n"
-    "    if (dayReflActive)\n"
+    "    if (dayReflActive || glint)\n"
     "    {\n"
     "        vec4 nSample = texture(uNormal, uv);\n"
     "        float nCov = nSample.a;\n"
@@ -511,13 +531,17 @@ const char* kSceneFS =
     "            vec2 nxy = (nSample.xy - vec2(128.0 / 255.0)) * (255.0 / 127.0);\n"
     "            float nz = max((nSample.z - 128.0 / 255.0) * (255.0 / 127.0), 0.05);\n"
     "            vec3 worldN = normalize(vec3(tU * nxy.x + tV * nxy.y, nz));\n"
+    "            float glass = smoothstep(0.58, 0.95, glossW);\n"
+    "            if (dayReflActive)\n"
+    "            {\n"
     "            vec3 refl = reflect(vec3(0.0, 0.0, -1.0), worldN);\n"
     "            float az = (abs(refl.x) + abs(refl.y) > 1e-5) ? atan(refl.y, refl.x) : 0.0;\n"
-    "            float envU = az * 0.15915494 + 0.5 + vWorld.x * 0.065 + vWorld.y * 0.045;\n"
+    // With SUN ON CARS the sky stands still: its brightest part is where the sun is, and a car in shade mirrors less.
+    "            float envU = az * 0.15915494 + 0.5 + (glint ? uEnvTurn : vWorld.x * 0.065 + vWorld.y * 0.045);\n"
     "            float envV = 0.5 - asin(clamp(refl.z, -0.9999, 0.9999)) * 0.31830989;\n"
     "            vec3 envCol = textureLod(uDayEnv, vec2(envU, envV), 0.60).rgb;\n"
+    "            if (glint) envCol *= mix(0.60, 1.0, sunVis);\n"
     "            float fresnel = 0.52 + 0.48 * pow(1.0 - clamp(worldN.z, 0.0, 1.0), 1.25);\n"
-    "            float glass = smoothstep(0.58, 0.95, glossW);\n"
     "            float mixW = clamp(glossW * (0.40 + 0.36 * glass) * fresnel * dayShare * nCov, 0.0, 0.72);\n"
     "            float sheenStr = glossW * (0.14 + 0.16 * glass) * fresnel * dayShare * nCov * t.a;\n"
     "            float basePeak = max(oColor.r, max(oColor.g, oColor.b));\n"
@@ -526,6 +550,17 @@ const char* kSceneFS =
     "            vec3 sheen = min(envCol * sheenStr, vec3(headroom * 0.75));\n"
     "            vec3 cap = max(oColor.rgb, vec3(0.95));\n"
     "            oColor.rgb = min(mixed + sheen, cap);\n"
+    "            }\n"
+    "            if (glint && sunVis > 0.0)\n"
+    "            {\n"
+    // The gloss mask's normals, as steep as the normal mask's: smooth, with the body's creases, where the normal
+    // mask has flat patches across paint.
+    "                vec3 glintN = uHasGloss != 0 ? normalize(mix(vec3(gNorm.xy * 1.6, gNorm.z), mix(gNorm, worldN, 0.4), glass)) : worldN;\n"
+    // Added to what is left below white, so that white paint and chrome keep their shape.
+    "                vec3 light = min(SunHighlight(glintN, min(length(vec3(nxy, nSample.z * 2.0 - 1.0)), 1.0), glossW, glass), vec3(1.0)) * (uSunGlint * sunVis * nCov * t.a);\n"
+    "                oColor.rgb += light * max(vec3(0.97) - oColor.rgb, vec3(0.0));\n"
+    "                glintGlow = max(light - 0.35, vec3(0.0)) * 0.20;\n"
+    "            }\n"
     "        }\n"
     "    }\n"
     "    oShadow = vec4(0.0, 0.0, 0.0, oColor.a);\n"
@@ -536,7 +571,7 @@ const char* kSceneFS =
     "        oShadow.a = max(oColor.r, max(oColor.g, oColor.b));\n"
     "        oColor.a = 0.0;\n"
     "    }\n"
-    "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55 + specGlow * 0.45, oColor.a);\n"
+    "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55 + specGlow * 0.45 + glintGlow, oColor.a);\n"
     "#endif\n"
     "}\n";
 
@@ -954,6 +989,8 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         sp.mSunShade = gl.glGetUniformLocation(sp.mId, "uSunShade");
         sp.mSunGrid = gl.glGetUniformLocation(sp.mId, "uSunGrid");
         sp.mSunDebug = gl.glGetUniformLocation(sp.mId, "uSunDebug");
+        sp.mSunGlint = gl.glGetUniformLocation(sp.mId, "uSunGlint");
+        sp.mEnvTurn = gl.glGetUniformLocation(sp.mId, "uEnvTurn");
         gl.glUseProgram(sp.mId);
         gl.glUniform1i(gl.glGetUniformLocation(sp.mId, "uTex"), 0);
     }
@@ -1862,6 +1899,37 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
     gl.glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+// Where along a panorama's width its sky (the upper half) is brightest, over a window of 20 degrees; 0 to 1.
+static f32 BrightestU(s32 width, s32 height, const u32* pRgba)
+{
+    std::vector<f32> column(width, 0.0f);
+    for (s32 y = 0; y < height / 2; y++)
+    {
+        for (s32 x = 0; x < width; x++)
+        {
+            const u32 c = pRgba[y * width + x];
+            column[x] += (c & 0xFF) * 0.3f + (c >> 8 & 0xFF) * 0.6f + (c >> 16 & 0xFF) * 0.1f;
+        }
+    }
+    const s32 half = width / 36;
+    s32 best = 0;
+    f32 most = -1.0f;
+    for (s32 x = 0; x < width; x++)
+    {
+        f32 sum = 0.0f;
+        for (s32 i = -half; i <= half; i++)
+        {
+            sum += column[(x + i + width) % width];
+        }
+        if (sum > most)
+        {
+            most = sum;
+            best = x;
+        }
+    }
+    return (best + 0.5f) / width;
+}
+
 void GLRenderer::UploadEnvMap(s32 width, s32 height, const u32* pRgba)
 {
     if (!mReady)
@@ -1884,6 +1952,7 @@ void GLRenderer::UploadEnvMap(s32 width, s32 height, const u32* pRgba)
     {
         gl.glGenTextures(1, &mDayEnvId);
     }
+    mDayEnvSunU = BrightestU(width, height, pRgba);
     mUploads++;
     gl.glBindTexture(GL_TEXTURE_2D, mDayEnvId);
     if (mDayEnvW != width || mDayEnvH != height)
@@ -2284,16 +2353,17 @@ void GLRenderer::SetWet(f32 wetness, f32 dryness)
     mWetDraws += wetness >= 0.0f ? 1 : 0;
 }
 
-void GLRenderer::SetSun(const f32* pDir, f32 share, const f32* pShade)
+void GLRenderer::SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint)
 {
-    if (!mReady || (share == mSunShare && (share <= 0.0f || (!memcmp(pDir, mSunDir, sizeof(mSunDir)) && !memcmp(pShade, mSunShade, sizeof(mSunShade))))))
+    if (!mReady || (share == mSunShare && glint == mSunGlint && ((share <= 0.0f && glint <= 0.0f) || (!memcmp(pDir, mSunDir, sizeof(mSunDir)) && !memcmp(pShade, mSunShade, sizeof(mSunShade))))))
     {
         return;
     }
     Flush();
     mStateValid = false;
     mSunShare = share;
-    if (share > 0.0f)
+    mSunGlint = glint;
+    if (share > 0.0f || glint > 0.0f)
     {
         memcpy(mSunDir, pDir, sizeof(mSunDir));
         memcpy(mSunShade, pShade, sizeof(mSunShade));
@@ -2358,9 +2428,18 @@ void GLRenderer::ApplyState(u32 state, int smooth)
         gl.glUniform1f(sp.mWetLook, mOptions.mWetLook);
         const bool sun = mSunVolume && mSunShare > 0.0f;
         gl.glUniform1f(sp.mSun, sun ? mSunShare : 0.0f);
-        if (sun)
+        const f32 glint = mOptions.mSunGlint ? mSunGlint : 0.0f;
+        gl.glUniform1f(sp.mSunGlint, glint);
+        if (sun || glint > 0.0f)
         {
             gl.glUniform3f(sp.mSunDir, mSunDir[0], mSunDir[1], mSunDir[2]);
+        }
+        if (glint > 0.0f)
+        {
+            gl.glUniform1f(sp.mEnvTurn, mDayEnvSunU - atan2f(mSunDir[1], mSunDir[0]) / 6.2831853f - 0.5f);
+        }
+        if (sun)
+        {
             gl.glUniform3f(sp.mSunShade, mSunShade[0], mSunShade[1], mSunShade[2]);
             gl.glUniform4f(sp.mSunGrid, (f32)mSunGrid[0], (f32)mSunGrid[1], (f32)mSunGrid[2], (f32)mSunTop);
         }
@@ -2483,8 +2562,8 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
     }
 }
 
-// nyc1999: the masks Flush binds for pTex: emissive with EMISSIVE, gloss with SPRITE SPECULAR or DAY REFLECTIONS, normal
-// with DAY REFLECTIONS; all 0 with the options off, so draws then split as upstream's.
+// nyc1999: the masks Flush binds for pTex: emissive with EMISSIVE, gloss with SPRITE SPECULAR, DAY REFLECTIONS or SUN ON
+// CARS, normal with the last two; all 0 with the options off, so draws then split as upstream's.
 void GLRenderer::Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const
 {
     // Dry blood (SetWet) has no sheen: without masks its shapes and ages share draws.
@@ -2493,8 +2572,8 @@ void GLRenderer::Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) cons
         pTex = NULL;
     }
     pIds[0] = pTex && mOptions.mEmissive ? pTex->mEmissiveId : 0;
-    pIds[1] = pTex && (mOptions.mSpriteSpecular || mOptions.mDayReflections) ? pTex->mGlossId : 0;
-    pIds[2] = pTex && mOptions.mDayReflections ? pTex->mNormalId : 0;
+    pIds[1] = pTex && (mOptions.mSpriteSpecular || mOptions.Normals()) ? pTex->mGlossId : 0;
+    pIds[2] = pTex && mOptions.Normals() ? pTex->mNormalId : 0;
     pLevels[0] = pIds[0] ? pTex->mEmissiveLevels : 1;
     pLevels[1] = pIds[1] ? pTex->mGlossLevels : 1;
     pLevels[2] = pIds[2] ? pTex->mNormalLevels : 1;
@@ -2522,7 +2601,7 @@ void GLRenderer::Flush()
         return;
     }
     const bool enhanced = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive ||
-                                       mOptions.mSpriteSpecular || mOptions.mDayReflections || (mSunVolume && mSunShare > 0.0f));
+                                       mOptions.mSpriteSpecular || mOptions.Normals() || (mSunVolume && mSunShare > 0.0f));
     const int scene = enhanced ? kSceneEnhanced : kSceneFaithful;
     if (scene != mActiveScene)
     {

@@ -55,7 +55,7 @@ std::vector<Command> Load()
         {
             c.mArgs.push_back(static_cast<f32>(atof(parts[i].c_str())));
         }
-        c.mArgs.resize(4, 0.0f);
+        c.mArgs.resize(5, 0.0f);
         commands.push_back(c);
     }
     return commands;
@@ -127,7 +127,12 @@ void Tick()
         }
         else if (c.mName == "car")
         {
-            gCarManager_6C->SpawnCarAtCorrectZ_Scaled(x, y, Ang16(static_cast<s16>(c.mArgs[2] * 4)), car_model_enum::MIURA, Fix16(1));
+            const s32 model = c.mArgs[3] > 0.0f ? static_cast<s32>(c.mArgs[3]) : static_cast<s32>(car_model_enum::MIURA);
+            Car* pCar = gCarManager_6C->SpawnCarAtCorrectZ_Scaled(x, y, Ang16(static_cast<s16>(c.mArgs[2] * 4)), model, Fix16(1));
+            if (pCar && c.mArgs[4] > 0.0f)
+            {
+                pCar->SetCarRemap(static_cast<u8>(c.mArgs[4] - 1.0f));
+            }
         }
         else if (c.mName == "kill")
         {

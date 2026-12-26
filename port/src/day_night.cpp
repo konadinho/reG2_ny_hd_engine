@@ -20,7 +20,7 @@
 
 #if defined(GTA2_PORT_SDL)
 void port_SetAmbient(f32 r, f32 g, f32 b, f32 lights);
-void port_SetSun(const f32* pDir, f32 share, const f32* pShade);
+void port_SetSun(const f32* pDir, f32 share, const f32* pShade, f32 glint);
 unsigned port_RegistryGeneration();
 #endif
 
@@ -358,17 +358,19 @@ void UpdateSun()
     static bool sSent;
     f32 share = 0.0f;
     f32 day = 0.0f;
-    if (PortSettings::SunShadows() && gLighting && gpRng && !bStartNetworkGame)
+    f32 glint = 0.0f;
+    if ((PortSettings::SunShadows() || PortSettings::SunOnCars()) && gLighting && gpRng && !bStartNetworkGame)
     {
         RefreshSunConfig();
         day = Daylight();
-        share = sSunStrength * day;
+        share = PortSettings::SunShadows() ? sSunStrength * day : 0.0f;
+        glint = PortSettings::SunOnCars() ? day : 0.0f;
     }
-    if (share <= 0.0f && !sSent)
+    if (share <= 0.0f && glint <= 0.0f && !sSent)
     {
         return;
     }
-    sSent = share > 0.0f;
+    sSent = share > 0.0f || glint > 0.0f;
     f32 dir[3] = {0.0f, 0.0f, 1.0f};
     f32 shade[3] = {1.0f, 1.0f, 1.0f};
     if (sSent)
@@ -380,7 +382,7 @@ void UpdateSun()
             shade[i] = (1.0f - share) * (1.0f + (sSunTint[i] - 1.0f) * day);
         }
     }
-    port_SetSun(dir, share, shade);
+    port_SetSun(dir, share, shade, glint);
 #endif
 }
 
