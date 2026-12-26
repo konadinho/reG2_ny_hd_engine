@@ -259,6 +259,13 @@ void Tick()
         {
             gObject_5C->CreateExplosion(x, y, pPlayer->get_cam_z(), Ang16(0), explosion_type::small_18, 0);
         }
+        else if (c.mName == "weapon" && c.mArgs[0] >= 0.0f && c.mArgs[0] < weapon_type::car_bomb && !pCar) // weapon:type, in hand and loaded
+        {
+            Player* pLocal = gGame_0x40->mLocalPlayer;
+            const s32 kind = static_cast<s32>(c.mArgs[0]);
+            pLocal->AddWeaponWithAmmo(kind, 99);
+            pLocal->mCurrWeaponIdx = static_cast<s16>(kind);
+        }
         else if (c.mName == "health")
         {
             pPlayer->set_health(static_cast<s16>(c.mArgs[0]));

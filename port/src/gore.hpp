@@ -38,6 +38,8 @@ void DrawPed(Sprite* pPedSprite);
 // For BLOOD SKIDS: whether there is splatter within reach of a car, and under a wheel.
 bool SplatterNear(f32 x, f32 y);
 bool SplatterAt(f32 x, f32 y);
+// And whether (x, y) is in the port's own pool at (poolX, poolY), as far as it has run out.
+bool PoolAt(f32 poolX, f32 poolY, f32 x, f32 y);
 // As PortBloodEffects': the layer drawn next, and its ground, once, under the game's pools.
 void GroundLayer(s32 layer);
 void DrawGround();

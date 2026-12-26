@@ -100,6 +100,7 @@ s32 sNextBody;
 const f64 kPoolSeconds = 800 / 30.0, kPoolFade = 4.0;
 const f64 kSmearAgain = 1.0;
 
+const f32 kTyre = 0.05f; // half a tyre's width, in blocks
 const s32 kNumLobes = 3; // it runs out unevenly: the pool, and two more parts of it, later
 
 // What hit each ped last, its bleeding and the blood on its sprite.
@@ -921,6 +922,30 @@ bool SplatterNear(f32 x, f32 y)
     return false;
 }
 
+bool PoolAt(f32 poolX, f32 poolY, f32 x, f32 y)
+{
+    if (Level() < 1)
+    {
+        return false;
+    }
+    const f64 now = Now();
+    for (s32 i = 0; i < kMaxBodies; i++)
+    {
+        const Body& b = sBodies[i];
+        const f64 age = now - b.mBorn;
+        if (b.mBorn <= 0.0 || age < 0.0 || age > kPoolSeconds || fabsf(b.mX - poolX) > 0.1f || fabsf(b.mY - poolY) > 0.1f)
+        {
+            continue;
+        }
+        const f32 r = b.mSize * 0.5f * (0.1f + 0.9f * (1.0f - expf(-static_cast<f32>(age) / b.mSpread))) + kTyre;
+        if ((x - b.mX) * (x - b.mX) + (y - b.mY) * (y - b.mY) < r * r)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool SplatterAt(f32 x, f32 y)
 {
     const f64 now = Now();
@@ -928,7 +953,7 @@ bool SplatterAt(f32 x, f32 y)
     {
         const Mark& m = sSplatterMarks[i];
         // Dry blood leaves no track, nor does a drop.
-        if (m.mBorn > now - kMarkSeconds * 0.5 && m.mWidth > 0.1f && fabsf(m.mX - x) < m.mWidth * 0.5f && fabsf(m.mY - y) < m.mWidth * 0.5f)
+        if (m.mBorn > now - kMarkSeconds * 0.5 && m.mWidth > 0.08f && fabsf(m.mX - x) < m.mWidth * 0.5f + kTyre && fabsf(m.mY - y) < m.mWidth * 0.5f + kTyre)
         {
             return true;
         }

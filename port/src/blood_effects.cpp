@@ -195,15 +195,17 @@ const s32 kMaxPools = 64, kPlainPools = 32;
 const f64 kPoolSeconds = 800 / 30.0; // its particle's 800 ticks
 const f32 kTrack = 0.75f; // blocks of track a wheel leaves
 const f32 kMark = 0.25f; // the skid's length, 16 texels
-const s32 kMaxMarks = 1024, kPlainMarks = 256;
+const s32 kMaxMarks = 2048, kPlainMarks = 256;
 const f64 kMarkSeconds = 20.0, kDrySeconds = 2.0; // a mark stays, then dries a frame every kDrySeconds
 const s32 kMaxTyres = 32, kPlainTyres = 16;
-const u32 kTrackAlpha = 0x90;
+const u32 kTrackAlpha = 0x90, kSkidTrackAlpha = 0xF0; // the second with BLOOD SKIDS: dark asphalt swallows the first
+const f32 kSkidTrackWidth = 1.3f; // blood is pressed out beside the tyre
 // BLOOD SKIDS: a tyre full of blood leaves kFullTrack blocks of it, rolling or sliding. The edge of a pool leaves it
 // kTouchLoad full; kSoak blocks through one, or kSoakSeconds standing in it, fill it.
-const f32 kFullTrack = 3.0f;
-const f32 kTouchLoad = 0.25f;
-const f32 kSplatterLoad = 0.15f; // from a splatter of GORE LEVEL's
+const f32 kFullTrack = 8.0f;
+const f32 kTouchLoad = 0.35f;
+const f32 kSplatterLoad = 0.25f; // from a splatter of GORE LEVEL's
+const f32 kRunOverLoad = 0.6f; // from a ped it ran over
 const f32 kSoak = 0.4f, kSoakSeconds = 1.0f;
 const f32 kDenseMark = 0.125f; // its marks half over each other, so that no seam shows between them
 const f32 kSmallMark = 1.0f / 16.0f; // the small skid's length: what a slide leaves short of a whole mark
@@ -266,6 +268,11 @@ void Wheels(const Car* pCar, const Sprite* pSprite, f32* pX, f32* pY)
 // ticks, unturned, centred on it): the car that kills the ped is long past it.
 bool InPool(const BloodPool& p, f64 age, f32 x, f32 y)
 {
+    // GORE LEVEL draws a pool of its own there, larger.
+    if (PortSettings::BloodSkids() && PortGore::PoolAt(p.mX, p.mY, x, y))
+    {
+        return true;
+    }
     const s32 frame = 5;
     if (age < frame * 4 / 30.0)
     {
@@ -314,6 +321,48 @@ bool Sliding(const Car* pCar, s32 wheel)
     const CarPhysics* p = pCar->mPhysics;
     return p && !p->mLastSkidPos[wheel].IsNull() && p->mSurfaceType != car_surface_type::remapped_water_tile_7 &&
         p->mSurfaceType != car_surface_type::water_surface_8 && p->mSurfaceType != car_surface_type::water_tile_9;
+}
+
+// BLOOD SKIDS: a car that runs a ped over has it on its tyres on that side, or on both if it hit it square on. across:
+// the ped off the car's middle, -1 to 1 from its left to its right side.
+void RunOver(const Car* pCar, const Sprite* pSprite, f32 across)
+{
+    Tyres* pT = NULL;
+    for (s32 i = 0; i < kMaxTyres && !pT; i++)
+    {
+        if (sTyres[i].mpCar == pCar && sTyres[i].mInstanceId == pSprite->mInstanceId)
+        {
+            pT = &sTyres[i];
+        }
+    }
+    for (s32 i = 0; i < kMaxTyres && !pT; i++)
+    {
+        const Tyres& t = sTyres[i];
+        if (!t.mpCar || t.mLeft[0] + t.mLeft[1] + t.mLeft[2] + t.mLeft[3] <= 0.0f)
+        {
+            pT = &sTyres[i];
+            memset(pT, 0, sizeof(*pT));
+            pT->mpCar = pCar;
+            pT->mInstanceId = pSprite->mInstanceId;
+        }
+    }
+    if (!pT)
+    {
+        return;
+    }
+    f32 wx[4], wy[4];
+    Wheels(pCar, pSprite, wx, wy);
+    for (s32 w = 0; w < 4; w++)
+    {
+        const f32 side = w == 1 || w == 2 ? 1.0f : -1.0f;
+        const f32 track = kRunOverLoad * kFullTrack;
+        if (side * across > -0.35f && pT->mLeft[w] < track)
+        {
+            pT->mX[w] = wx[w];
+            pT->mY[w] = wy[w];
+            pT->mLeft[w] = pT->mFull[w] = track;
+        }
+    }
 }
 
 // The car's wheels that rolled over a pool since the last frame start a track, and those with track left lay a mark
@@ -615,6 +664,11 @@ void Hit(Car* pCar, Char* pChar, const Fix16_Point& impact)
     const s32 hitX = (dx * cos - dy * sin).mValue / 256 + pCarIndex->mWidth / 2; // 64 texels a block
     const s32 hitY = (dx * sin + dy * cos).mValue / 256 + pCarIndex->mHeight / 2;
 
+    if (PortSettings::BloodSkids())
+    {
+        RunOver(pCar, pSprite, (hitX - pCarIndex->mWidth / 2) / (pCarIndex->mWidth * 0.5f));
+    }
+
     // The hit edge on top: the nearest of the four, the drops thrown in from it.
     const s32 ex = hitX - pCarIndex->mWidth / 2, ey = hitY - pCarIndex->mHeight / 2;
     const bool side = (ex < 0 ? -ex : ex) * pCarIndex->mHeight > (ey < 0 ? -ey : ey) * pCarIndex->mWidth;
@@ -859,6 +913,7 @@ void DrawGround()
     const sprite_index* pIndex = NULL;
     STexture* pTexture = NULL;
     s32 cached = -1;
+    const bool skids = PortSettings::BloodSkids();
     // The marks to draw, by their frame and size, so that the marks of one texture are drawn at once.
     static s16 sLook[8][kMaxMarks];
     s32 count[8] = {};
@@ -903,7 +958,7 @@ void DrawGround()
             cached = look;
         }
         // As the game draws a skid object: its sprite's length along the track, centred on the mark, 64 texels a block.
-        const f32 hw = pIndex->mWidth / 128.0f, hl = pIndex->mHeight / 128.0f;
+        const f32 hw = pIndex->mWidth / 128.0f * (skids ? kSkidTrackWidth : 1.0f), hl = pIndex->mHeight / 128.0f;
         const f32 ax = cosf(m.mAngle), ay = sinf(m.mAngle);
         const f32 kx[4] = {-hw, hw, hw, -hw}, ky[4] = {-hl, -hl, hl, hl};
         const f32 u[4] = {0.3f, pIndex->mWidth - 0.3f, pIndex->mWidth - 0.3f, 0.3f};
@@ -918,7 +973,7 @@ void DrawGround()
             out.y = view.mScale * (wy - view.mY) * rhw + view.mCentreY;
             out.z = rhw;
             out.w = rhw;
-            out.diff = kTrackAlpha << 24 | 0xFFFFFFu;
+            out.diff = (skids ? kSkidTrackAlpha : kTrackAlpha) << 24 | 0xFFFFFFu;
             out.spec = 0;
             out.u = u[i];
             out.v = v[i];
