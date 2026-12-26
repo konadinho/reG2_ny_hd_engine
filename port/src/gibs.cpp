@@ -27,9 +27,11 @@
 #include "winmain.hpp"
 
 #include <deque>
+#include <math.h>
 #include <set>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <vector>
 
 // The log's path is the host's own: port_fopen looks for a new file on a drive under data (port/compat/src/crt.cpp).
@@ -79,6 +81,17 @@ struct Body
     const Sprite* mpSprite;
     s16 mInstanceId;
 };
+
+// The cars' last hits: a ped thrown by one dies only as it lands.
+struct CarKill
+{
+    u32 mPedId;
+    f32 mSpeed;
+};
+CarKill sCarHits[32];
+u32 sNextCarHit;
+// Blocks a tick. Slower, the body stays whole; cars top out at 0.16 to 0.42, most near 0.24 to 0.30.
+const f32 kTearingSpeed = 0.24f;
 
 std::vector<Limb> sFlying;
 std::deque<Limb> sResting; // oldest first
@@ -343,6 +356,32 @@ void Reset()
     sFlying.clear();
     sResting.clear();
     sBodies.clear();
+    memset(sCarHits, 0, sizeof(sCarHits));
+}
+
+void CarHit(const Char* pChar, const Fix16_Point& velocity)
+{
+    if (!pChar || !pChar->mpPed)
+    {
+        return;
+    }
+    const f32 x = velocity.x.ToFloat(), y = velocity.y.ToFloat();
+    const CarKill hit = {pChar->mpPed->mId, sqrtf(x * x + y * y)};
+    sCarHits[sNextCarHit++ % GTA2_COUNTOF_S(sCarHits)] = hit;
+}
+
+// How fast the car was that hit it last, 0 if none is known.
+static f32 HitSpeed(u32 pedId)
+{
+    for (u32 i = 1; i <= GTA2_COUNTOF_S(sCarHits); i++)
+    {
+        const CarKill& hit = sCarHits[(sNextCarHit - i) % GTA2_COUNTOF_S(sCarHits)];
+        if (hit.mPedId == pedId && pedId)
+        {
+            return hit.mSpeed;
+        }
+    }
+    return 0.0f;
 }
 
 void Death(Ped* pPed)
@@ -352,14 +391,14 @@ void Death(Ped* pPed)
     const bool car = cause == ped_death_cause::run_over_1 || cause == ped_death_cause::run_over_by_stolen_car_3;
     if (LogFile())
     {
-        fprintf(LogFile(), "tick %u frame %u: ped %u dies, cause %d\n", sTick, Frame(), pPed->mId, cause);
+        fprintf(LogFile(), "tick %u frame %u: ped %u dies, hit by a car at %.3f, cause %d\n", sTick, Frame(), pPed->mId, car ? HitSpeed(pPed->mId) : 0.0f, cause);
         fflush(LogFile());
     }
     if (blast)
     {
         sBlasted.insert(pPed->mId);
     }
-    if (!(blast || car) || !PortSettings::Gibs() || (car && !PortSettings::GibsByCars()) || !bDo_blood || bSkip_particles ||
+    if (!(blast || car) || !PortSettings::Gibs() || (car && (!PortSettings::GibsByCars() || HitSpeed(pPed->mId) < kTearingSpeed)) || !bDo_blood || bSkip_particles ||
         bStartNetworkGame || pPed->mCar || !pPed->mGameObject || !pPed->mGameObject->mSpritePtr || !gObjectDefinitions)
     {
         return;

@@ -31,6 +31,7 @@ void port_PadVehicleInput(float* pForward, float* pBackward, float* pSteer);
 #include "../port/src/interpolation.hpp"
 #include "../port/src/blood_effects.hpp"
 #include "../port/src/gore.hpp"
+#include "../port/src/gibs.hpp"
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -2888,6 +2889,8 @@ void CarPhysics::ProcessPedImpact(Char* pChar, u8 overlap_count)
     PortBloodEffects::Hit(mpCar, pChar, impact_dir);
     // Port: GORE LEVEL, the way the hit throws the ped's blood.
     PortGore::CarHit(pChar, impact_dir);
+    // Port: GIBS BY CARS, only a fast car tears it apart.
+    PortGibs::CarHit(pChar, mLinvel1);
 #endif
     pChar->HandleCarImpact(pCar, bAirborneOrNoOverlap, impact_dir.x, impact_dir.y);
 }

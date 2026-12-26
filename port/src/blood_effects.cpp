@@ -617,6 +617,23 @@ void Hit(Car* pCar, Char* pChar, const Fix16_Point& impact)
     Ped* pPed = pChar->mpPed;
     const bool hard = pPed->mInvulnerability <= 0 &&
         impact.GetLength_41E260().mValue >= (pPed->mPedType == ped_type::player_2 && pCar->mPedType != ped_type::player_2 ? kHardOnPlayer : kHard);
+    // The ped in the car's sprite, in texels: its offset turned back by the car's angle (SpriteShape's corners).
+    const Sprite* pSprite = pCar->mCarSprite;
+    const sprite_index* pCarIndex = SpriteIndex(pSprite->mSpriteTypeEnum, pSprite->mTypeSpriteIdx);
+    const Fix16 dx = pChar->mSpritePtr->mXy.x - pSprite->mXy.x;
+    const Fix16 dy = pChar->mSpritePtr->mXy.y - pSprite->mXy.y;
+    const Fix16 sin = Ang16::sine(pSprite->mRotation);
+    const Fix16 cos = Ang16::cosine(pSprite->mRotation);
+    const s32 hitX = (dx * cos - dy * sin).mValue / 256 + pCarIndex->mWidth / 2; // 64 texels a block
+    const s32 hitY = (dx * sin + dy * cos).mValue / 256 + pCarIndex->mHeight / 2;
+
+    // A pedestrian dies of half as hard a hit (Char::HandleCarImpact): enough for the tyres, not for the bodywork.
+    const bool kills = hard ||
+        (pPed->mInvulnerability <= 0 && pPed->PedTypeIs(ped_type::dummy_3) && impact.GetLength_41E260().mValue >= kHard / 2);
+    if (kills && PortSettings::BloodSkids())
+    {
+        RunOver(pCar, pSprite, (hitX - pCarIndex->mWidth / 2) / (pCarIndex->mWidth * 0.5f));
+    }
     if (!hard)
     {
         return;
@@ -653,21 +670,6 @@ void Hit(Car* pCar, Char* pChar, const Fix16_Point& impact)
     }
     pB->mLastPed = pPed->mId;
     pB->mLastHit = now;
-
-    // The ped in the car's sprite, in texels: its offset turned back by the car's angle (SpriteShape's corners).
-    const Sprite* pSprite = pCar->mCarSprite;
-    const sprite_index* pCarIndex = SpriteIndex(pSprite->mSpriteTypeEnum, pSprite->mTypeSpriteIdx);
-    const Fix16 dx = pChar->mSpritePtr->mXy.x - pSprite->mXy.x;
-    const Fix16 dy = pChar->mSpritePtr->mXy.y - pSprite->mXy.y;
-    const Fix16 sin = Ang16::sine(pSprite->mRotation);
-    const Fix16 cos = Ang16::cosine(pSprite->mRotation);
-    const s32 hitX = (dx * cos - dy * sin).mValue / 256 + pCarIndex->mWidth / 2; // 64 texels a block
-    const s32 hitY = (dx * sin + dy * cos).mValue / 256 + pCarIndex->mHeight / 2;
-
-    if (PortSettings::BloodSkids())
-    {
-        RunOver(pCar, pSprite, (hitX - pCarIndex->mWidth / 2) / (pCarIndex->mWidth * 0.5f));
-    }
 
     // The hit edge on top: the nearest of the four, the drops thrown in from it.
     const s32 ex = hitX - pCarIndex->mWidth / 2, ey = hitY - pCarIndex->mHeight / 2;
