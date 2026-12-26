@@ -1404,6 +1404,7 @@ void Sprite::Draw()
     if (pCar)
     {
         PortBloodEffects::Draw(this);
+        PortGlass::Over(this);
         PortGore::OverBodies(this);
     }
     else

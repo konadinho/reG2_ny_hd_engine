@@ -17,6 +17,8 @@ void Clean(Car* pCar);
 // Around the car's quad (Sprite::Draw): its broken glass drawn into it by the renderer.
 void Begin(Sprite* pCarSprite);
 void End();
+// Just after that quad: the glass still falling from this car.
+void Over(Sprite* pSprite);
 // Among the map's draw, after the ground of a layer (PortBloodEffects::DrawGround): its flying and lying shards.
 void DrawGround(s32 layer);
 // With the game (PortEffects::EndGame).

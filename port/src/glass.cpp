@@ -32,6 +32,7 @@ void Hit(Car*, Object*) {}
 void Clean(Car*) {}
 void Begin(Sprite*) {}
 void End() {}
+void Over(Sprite*) {}
 void DrawGround(s32) {}
 void Reset() {}
 #else
@@ -42,8 +43,9 @@ namespace
 const s32 kMaxCars = 48; // past them the car hit the longest ago is forgotten, one off screen first
 const s32 kMaxPanes = 16;
 const s32 kMaxHits = 6; // a pane's holes
-// A pistol or machine gun bullet is worth 2, a shotgun pellet 3: a pane shatters at about 3 bullets or 2 pellets.
-const s32 kShatter = 6;
+// A pistol or machine gun bullet is worth 2, a shotgun pellet 4. Each pane takes 3, 4 or 5 bullets (2 or 3 pellets)
+// before it shatters, by a hash of the car and the pane.
+const s32 kBulletWorth = 2, kPelletWorth = 4;
 const f32 kTwoPi = 6.2831853f;
 
 u32 Hash(u32 a, u32 b)
@@ -163,6 +165,7 @@ const Art* GetArt(u16 sprite)
 struct Pane
 {
     u8 mDamage;
+    u8 mBreak; // the damage it shatters at
     u8 mHits;
     u16 mX[kMaxHits], mY[kMaxHits]; // in the mask's texels
     u32 mSeed[kMaxHits];
@@ -246,52 +249,118 @@ struct Canvas
     }
 };
 
-// The star shapes: each ray's direction in degrees and its length as a share of the star's.
-const s32 kRays = 8;
-const f32 kStars[4][kRays][2] = {
-    {{0, 1.0f}, {41, 0.7f}, {88, 0.95f}, {133, 0.55f}, {178, 0.85f}, {227, 1.0f}, {270, 0.6f}, {318, 0.8f}},
-    {{10, 0.8f}, {62, 1.0f}, {104, 0.6f}, {150, 0.9f}, {196, 0.55f}, {236, 0.75f}, {289, 1.0f}, {336, 0.65f}},
-    {{4, 1.0f}, {55, 0.55f}, {97, 0.8f}, {128, 1.0f}, {188, 0.65f}, {240, 0.9f}, {262, 0.5f}, {322, 1.0f}},
-    {{22, 0.65f}, {48, 0.9f}, {115, 1.0f}, {166, 0.7f}, {205, 1.0f}, {255, 0.55f}, {300, 0.85f}, {350, 0.9f}},
-};
-
-// The star's rays from a hit, each with a kink, and two arcs joining some of them. unit: mask texels in one of the
-// 8-bit sprite's. Drawn twice: a dark edge, then the white core over it.
-void Star(Canvas& canvas, f32 x, f32 y, u32 seed, f32 unit)
+// A white crack over a dark edge, one straight piece of it.
+void Crack(Canvas& canvas, f32 x0, f32 y0, f32 x1, f32 y1, f32 unit, f32 thick)
 {
-    const s32 shape = seed & 3;
-    const f32 turn = Frac(seed >> 3) * kTwoPi, mirror = (seed & 4) ? -1.0f : 1.0f;
-    const f32 size = unit * (5.0f + 3.0f * Frac(seed >> 12));
-    f32 knee[kRays][2], tip[kRays][2];
-    for (s32 i = 0; i < kRays; i++)
+    canvas.Line(x0, y0, x1, y1, unit * 0.34f * thick, 12, 12, 18, 0.55f, 0.5f);
+    canvas.Line(x0, y0, x1, y1, unit * 0.15f * thick, 240, 244, 255, 0.95f, 0.5f);
+}
+
+// A crack wandering from (x, y) until it leaves the pane at its frame, sometimes with one branch.
+void LongCrack(Canvas& canvas, f32 x, f32 y, f32 a, u32 seed, f32 unit, f32 thick, bool branch)
+{
+    for (s32 i = 0; i < 24; i++)
     {
-        const f32 a = turn + mirror * kStars[shape][i][0] * kTwoPi / 360.0f;
-        const f32 bend = (Frac(Hash(seed, i)) - 0.5f) * 0.5f;
-        const f32 len = size * kStars[shape][i][1];
-        knee[i][0] = x + cosf(a) * len * 0.45f;
-        knee[i][1] = y + sinf(a) * len * 0.45f;
-        tip[i][0] = x + cosf(a + bend) * len;
-        tip[i][1] = y + sinf(a + bend) * len;
-    }
-    for (s32 pass = 0; pass < 2; pass++)
-    {
-        const f32 half = unit * (pass ? 0.24f : 0.55f);
-        const f32 v = pass ? 244.0f : 12.0f, blue = pass ? 255.0f : 18.0f, alpha = pass ? 0.96f : 0.6f;
-        for (s32 i = 0; i < kRays; i++)
+        const u32 h = Hash(seed, 300 + i);
+        a += (Frac(h) - 0.5f) * 0.8f;
+        const f32 step = unit * (1.0f + 1.6f * Frac(h >> 8));
+        const f32 nx = x + cosf(a) * step, ny = y + sinf(a) * step;
+        Crack(canvas, x, y, nx, ny, unit, thick);
+        x = nx;
+        y = ny;
+        thick *= 0.93f;
+        if (branch && i == 1 + static_cast<s32>(h % 3))
         {
-            canvas.Line(x, y, knee[i][0], knee[i][1], half, v, v, blue, alpha, 0.5f);
-            canvas.Line(knee[i][0], knee[i][1], tip[i][0], tip[i][1], half * 0.75f, v, v, blue, alpha, 0.5f);
-            const s32 j = (i + 1) % kRays;
-            if (Hash(seed, 100 + i) % 3)
+            LongCrack(canvas, x, y, a + ((h & 16) ? 0.9f : -0.9f), h, unit, thick * 0.75f, false);
+        }
+        const s32 ix = static_cast<s32>(x), iy = static_cast<s32>(y);
+        if (x < 0 || y < 0 || ix >= canvas.mArt.mW || iy >= canvas.mArt.mH || canvas.mArt.mPane[iy * canvas.mArt.mW + ix] != canvas.mPane)
+        {
+            return;
+        }
+    }
+}
+
+// The radius at angle a (0 to 2 pi) of a ragged outline: n points round it, each between lo and hi.
+f32 Ragged(u32 seed, f32 a, s32 n, f32 lo, f32 hi)
+{
+    const f32 at = a / kTwoPi * n;
+    const s32 i = static_cast<s32>(at) % n;
+    const f32 t = at - floorf(at);
+    const f32 r0 = Frac(Hash(seed, i)), r1 = Frac(Hash(seed, (i + 1) % n));
+    return lo + (hi - lo) * (r0 + (r1 - r0) * t);
+}
+
+// A bullet hole: a ring of glass crushed to frost, short cracks of unequal length joined here and there, one to three
+// long ones to the frame, and the punched hole with its chipped rim. unit: mask texels in one of the 8-bit sprite's.
+void Hole(Canvas& canvas, f32 x, f32 y, u32 seed, f32 unit)
+{
+    const s32 reach = static_cast<s32>(unit * 3.2f) + 1;
+    const s32 cx = static_cast<s32>(x), cy = static_cast<s32>(y);
+    for (s32 dy = -reach; dy <= reach; dy++)
+    {
+        for (s32 dx = -reach; dx <= reach; dx++)
+        {
+            const f32 ex = cx + dx + 0.5f - x, ey = cy + dy + 0.5f - y;
+            const f32 d = sqrtf(ex * ex + ey * ey);
+            const f32 far = Ragged(seed ^ 0x51u, atan2f(ey, ex) + kTwoPi / 2.0f, 9, unit * 1.6f, unit * 3.1f);
+            const f32 speck = Frac(Hash((cx + dx) * 131 + (cy + dy), seed));
+            if (d < far && speck > 0.3f)
             {
-                canvas.Line(knee[i][0], knee[i][1], knee[j][0], knee[j][1], half * 0.6f, v, v, blue, alpha * 0.85f, 0.5f);
+                canvas.Paint(cx + dx, cy + dy, 196 + 56 * speck, 210 + 45 * speck, 222 + 33 * speck, 0.75f * (1.0f - d / far), 0.45f);
             }
         }
     }
-    // The hole: a white crushed rim round a dark middle.
-    canvas.Line(x, y, x, y, unit * 1.9f, 12, 12, 16, 0.7f, 0.2f);
-    canvas.Line(x, y, x, y, unit * 1.45f, 236, 240, 245, 1.0f, 0.4f);
-    canvas.Line(x, y, x, y, unit * 0.75f, 8, 8, 10, 1.0f, 0.0f);
+
+    const s32 rays = 7 + static_cast<s32>(seed % 5);
+    f32 knee[12][2];
+    for (s32 i = 0; i < rays; i++)
+    {
+        const u32 h = Hash(seed, 40 + i);
+        const f32 a = (i + Frac(h) * 0.8f) / rays * kTwoPi + Frac(seed >> 3) * kTwoPi;
+        const f32 len = unit * (2.2f + 5.0f * Frac(h >> 7) * Frac(h >> 13));
+        const f32 bend = (Frac(h >> 3) - 0.5f) * 0.7f;
+        knee[i][0] = x + cosf(a) * len * 0.5f;
+        knee[i][1] = y + sinf(a) * len * 0.5f;
+        Crack(canvas, x, y, knee[i][0], knee[i][1], unit, 1.0f);
+        Crack(canvas, knee[i][0], knee[i][1], knee[i][0] + cosf(a + bend) * len * 0.5f, knee[i][1] + sinf(a + bend) * len * 0.5f,
+              unit, 0.65f);
+    }
+    for (s32 i = 0; i < rays; i++)
+    {
+        const s32 j = (i + 1) % rays;
+        if (Hash(seed, 100 + i) % 5 < 2)
+        {
+            Crack(canvas, knee[i][0], knee[i][1], knee[j][0], knee[j][1], unit, 0.55f);
+        }
+    }
+
+    const s32 longs = 1 + static_cast<s32>((seed >> 9) % 3);
+    for (s32 i = 0; i < longs; i++)
+    {
+        const u32 h = Hash(seed, 200 + i);
+        LongCrack(canvas, x, y, Frac(h) * kTwoPi, h, unit, 0.95f, (h >> 20) % 2 == 0);
+    }
+
+    for (s32 dy = -reach; dy <= reach; dy++)
+    {
+        for (s32 dx = -reach; dx <= reach; dx++)
+        {
+            const f32 ex = cx + dx + 0.5f - x, ey = cy + dy + 0.5f - y;
+            const f32 d = sqrtf(ex * ex + ey * ey), a = atan2f(ey, ex) + kTwoPi / 2.0f;
+            const f32 hole = Ragged(seed ^ 0xA7u, a, 11, unit * 0.55f, unit * 1.2f);
+            const f32 rim = hole + Ragged(seed ^ 0x3Cu, a, 13, unit * 0.2f, unit * 0.75f);
+            const f32 speck = Frac(Hash((cy + dy) * 131 + (cx + dx), seed));
+            if (d < hole)
+            {
+                canvas.Paint(cx + dx, cy + dy, 7, 8, 11, 1.0f, 0.0f);
+            }
+            else if (d < rim)
+            {
+                canvas.Paint(cx + dx, cy + dy, 186 + 66 * speck, 200 + 55 * speck, 212 + 43 * speck, 0.96f, 0.4f);
+            }
+        }
+    }
 }
 
 // Today's windscreen crack art with its middle at the hit, mirrored by the hash.
@@ -340,7 +409,7 @@ void Compose(Broken& b, const Art& art, f32 unit)
             continue;
         }
         Canvas canvas = {b, art, static_cast<u8>(p + 1)};
-        if (b.mShatters && pane.mDamage >= kShatter)
+        if (b.mShatters && pane.mDamage >= pane.mBreak)
         {
             // Its middle and depth, for the jagged glass left along the frame.
             f64 cx = 0, cy = 0, n = 0;
@@ -410,7 +479,7 @@ void Compose(Broken& b, const Art& art, f32 unit)
             {
                 CrackArt(canvas, art, pane.mX[i] + 0.5f, pane.mY[i] + 0.5f, pane.mSeed[i]);
             }
-            Star(canvas, pane.mX[i] + 0.5f, pane.mY[i] + 0.5f, pane.mSeed[i], unit);
+            Hole(canvas, pane.mX[i] + 0.5f, pane.mY[i] + 0.5f, pane.mSeed[i], unit);
         }
     }
 }
@@ -418,16 +487,18 @@ void Compose(Broken& b, const Art& art, f32 unit)
 // ------------------------------------------------------------------------------------------------ flying, lying glass
 
 const s32 kMaxPatches = 24;
-const s32 kMaxShards = 32;
+const s32 kMaxShards = 96;
 const f64 kLie = 20.0, kFade = 3.0; // seconds a patch glitters, and fades over the last of them
-const f32 kFlight = 0.26f, kBounce = 0.16f; // seconds: the throw, then one bounce
+const f32 kBounce = 0.18f; // seconds, the one bounce after the fall
+const f32 kWindow = 0.2f; // blocks above the patch's ground a shard starts
 
 struct Shard
 {
     f32 mX, mY, mVX, mVY; // blocks, blocks a second
     f32 mSize; // half its width in blocks
+    f32 mFall, mPop; // seconds it takes to come down, and its speed upward at the start
     u32 mSeed;
-    f64 mBorn;
+    f64 mBorn; // a little after the hit for some, so that they don't leave together
 };
 
 struct Patch
@@ -442,17 +513,19 @@ struct Patch
 Patch sPatches[kMaxPatches];
 u32 sLayers;
 
-// Shards thrown from (x, y) toward (dx, dy), a unit vector.
+// Shards thrown from (x, y) toward (dx, dy), a unit vector. A shattered pane's are more, start over a wider place, and
+// come with fine glitter.
 void Throw(const Car* pCar, f32 x, f32 y, f32 z, f32 dx, f32 dy, s32 count, bool small, u32 seed)
 {
     const f64 now = PortFrameLoop::WorldSeconds();
+    const s32 glitter = small ? 0 : 20;
     Patch* p = NULL;
     Patch* pOld = &sPatches[0];
     for (s32 i = 0; i < kMaxPatches; i++)
     {
         Patch& q = sPatches[i];
         // A burst of fire on one car shares a patch.
-        if (q.mBorn > 0.0 && q.mpCar == pCar && now - q.mBorn < 1.0 && q.mCount + count <= kMaxShards &&
+        if (q.mBorn > 0.0 && q.mpCar == pCar && now - q.mBorn < 1.0 && q.mCount + count + glitter <= kMaxShards &&
             fabsf(q.mShards[0].mX - x) < 0.6f && fabsf(q.mShards[0].mY - y) < 0.6f)
         {
             p = &q;
@@ -471,20 +544,25 @@ void Throw(const Car* pCar, f32 x, f32 y, f32 z, f32 dx, f32 dy, s32 count, bool
         p->mCount = 0;
     }
     sLayers |= 1u << Layer(z);
-    for (s32 i = 0; i < count && p->mCount < kMaxShards; i++)
+    for (s32 i = 0; i < count + glitter && p->mCount < kMaxShards; i++)
     {
-        const u32 h = Hash(seed, 500 + i);
-        const f32 spread = (Frac(h) - 0.5f) * 2.1f; // radians
-        const f32 speed = (small ? 0.35f : 0.55f) + Frac(h >> 9) * (small ? 0.5f : 1.3f);
-        const f32 c = cosf(spread), s = sinf(spread);
+        const u32 h = Hash(seed, 500 + i), h2 = Hash(h, 7);
+        const bool fine = i >= count;
+        const f32 spread = (Frac(h) - 0.5f) * 2.3f; // radians
+        const f32 speed = (small ? 0.2f : 0.3f) + Frac(h >> 9) * (small ? 0.4f : 1.2f);
+        const f32 c = cosf(spread), s = sinf(spread), wide = small ? 0.02f : 0.09f;
         Shard& sh = p->mShards[p->mCount++];
-        sh.mX = x;
-        sh.mY = y;
+        sh.mX = x + (Frac(h2) - 0.5f) * wide;
+        sh.mY = y + (Frac(h2 >> 8) - 0.5f) * wide;
         sh.mVX = (dx * c - dy * s) * speed;
         sh.mVY = (dx * s + dy * c) * speed;
-        sh.mSize = (small ? 0.45f : 0.6f + Frac(h >> 16) * 0.8f) / 64.0f;
+        // Most are small, a few are chunks.
+        const f32 big = Frac(h >> 16);
+        sh.mSize = (fine ? 0.25f : (small ? 0.4f : 0.65f + big * big * 2.0f)) / 64.0f;
+        sh.mFall = 0.4f + 0.35f * Frac(h2 >> 4);
+        sh.mPop = 0.15f + 0.7f * Frac(h2 >> 16);
         sh.mSeed = Hash(h, i);
-        sh.mBorn = now;
+        sh.mBorn = now + Frac(h2 >> 11) * (small ? 0.03f : 0.14f);
     }
 }
 
@@ -643,7 +721,12 @@ void Hit(Car* pCar, Object* pBullet)
     pB->mLastHit = now;
 
     Pane& p = pB->mPanes[pane - 1];
-    const bool gone = pB->mShatters && p.mDamage >= kShatter;
+    if (!p.mBreak)
+    {
+        const u32 h = Hash(Hash(static_cast<u16>(pSprite->mInstanceId), pB->mSprite), 1000 + pane);
+        p.mBreak = static_cast<u8>(kBulletWorth * (3 + h % 3));
+    }
+    const bool gone = pB->mShatters && p.mDamage >= p.mBreak;
     if (gone)
     {
         return; // through the hole
@@ -657,10 +740,10 @@ void Hit(Car* pCar, Object* pBullet)
         p.mSeed[p.mHits] = seed;
         p.mHits++;
     }
-    const s32 worth = model == objects::shotgun_bullet_192 ? 3 : 2;
+    const s32 worth = model == objects::shotgun_bullet_192 ? kPelletWorth : kBulletWorth;
     p.mDamage = static_cast<u8>(p.mDamage + worth > 200 ? 200 : p.mDamage + worth);
     pB->mDirty = true;
-    const bool shatters = pB->mShatters && p.mDamage >= kShatter;
+    const bool shatters = pB->mShatters && p.mDamage >= p.mBreak;
 
     // The glass flies out of the car: from the car's middle through the pane's place, back where the shot came from.
     f32 ox = (hx - pIndex->mWidth / 2.0f) / pIndex->mWidth - ux * 0.5f;
@@ -675,7 +758,7 @@ void Hit(Car* pCar, Object* pBullet)
     const f32 wx = ox * cos + oy * sin, wy = -ox * sin + oy * cos;
     const f32 px = (hx - pIndex->mWidth / 2.0f) / 64.0f, py = (hy - pIndex->mHeight / 2.0f) / 64.0f;
     const f32 x = pSprite->mXy.x.ToFloat() + px * cos + py * sin, y = pSprite->mXy.y.ToFloat() - px * sin + py * cos;
-    const s32 count = shatters ? 10 + static_cast<s32>(seed % 11) : 2 + static_cast<s32>(seed % 3);
+    const s32 count = shatters ? 30 + static_cast<s32>(seed % 16) : 4 + static_cast<s32>(seed % 4);
     const f32 out = shatters ? 0.12f : 0.06f;
     if (shatters)
     {
@@ -741,26 +824,110 @@ void End()
     port_SetGlass(-1, 0, 0, NULL, 0);
 }
 
+void LoadShardArt()
+{
+    if (sShardPixels[kShardTex * kShardTex / 2 + kShardTex / 2])
+    {
+        return;
+    }
+    for (s32 y = 0; y < kShardTex; y++)
+    {
+        for (s32 x = 0; x < kShardTex; x++)
+        {
+            const f32 d = fabsf(x + 0.5f - kShardTex / 2) + fabsf(y + 0.5f - kShardTex / 2);
+            const f32 a = d < kShardTex / 2 - 1 ? 1.0f : (d < kShardTex / 2 ? 0.5f : 0.0f);
+            sShardPixels[y * kShardTex + x] = 0x00FFFFFFu | static_cast<u32>(a * 255.0f) << 24;
+        }
+    }
+}
+
+f32 sCorners[kMaxPatches * kMaxShards * 2 * 28];
+u32 sColours[kMaxPatches * kMaxShards * 2];
+
+// One splinter: a lopsided four cornered quad, half length r, turned.
+void Quad(const View& view, s32& count, f32 x, f32 y, f32 z, f32 r, f32 turn, u32 colour)
+{
+    const f32 rhw = Rhw(view, z);
+    const f32 ax = cosf(turn) * r * 1.7f, ay = sinf(turn) * r * 1.7f;
+    const f32 bx = -sinf(turn) * r * 0.9f, by = cosf(turn) * r * 0.9f;
+    const f32 wx[4] = {x - ax, x - bx * 0.5f, x + ax * 0.6f, x + bx}, wy[4] = {y - ay, y - by * 0.5f, y + ay * 0.6f, y + by};
+    const f32 us[4] = {0, 1, 1, 0}, vs[4] = {0, 0, 1, 1};
+    for (s32 c = 0; c < 4; c++)
+    {
+        f32* o = &sCorners[(count * 4 + c) * 7];
+        o[0] = view.mScale * (wx[c] - view.mX) * rhw + view.mCentreX;
+        o[1] = view.mScale * (wy[c] - view.mY) * rhw + view.mCentreY;
+        o[2] = us[c];
+        o[3] = vs[c];
+        o[4] = wx[c];
+        o[5] = wy[c];
+        o[6] = z;
+    }
+    sColours[count++] = colour;
+}
+
+// A patch's shards in the air (falling) or at rest, their shadows first.
+void AddShards(const View& view, const Patch& p, f64 now, bool falling, s32& count)
+{
+    for (s32 pass = falling ? 0 : 1; pass < 2; pass++)
+    {
+        for (s32 k = 0; k < p.mCount; k++)
+        {
+            const Shard& s = p.mShards[k];
+            const f32 age = static_cast<f32>(now - s.mBorn);
+            if (age < 0.0f || age >= kLie || (age < s.mFall + kBounce) != falling)
+            {
+                continue;
+            }
+            // Out and down from the window, one small bounce and slide, then at rest.
+            const f32 t1 = age < s.mFall ? age : s.mFall;
+            const f32 t2 = age < s.mFall ? 0.0f : (age - s.mFall < kBounce ? age - s.mFall : kBounce);
+            const f32 x = s.mX + s.mVX * (t1 + t2 * 0.35f), y = s.mY + s.mVY * (t1 + t2 * 0.35f);
+            f32 up = 0.0f;
+            if (age < s.mFall)
+            {
+                const f32 g = 2.0f * (kWindow + s.mPop * s.mFall) / (s.mFall * s.mFall);
+                up = kWindow + s.mPop * t1 - 0.5f * g * t1 * t1;
+            }
+            else if (age < s.mFall + kBounce)
+            {
+                up = 0.05f * 4.0f * (t2 / kBounce) * (1.0f - t2 / kBounce);
+            }
+            up = up > 0.0f ? up : 0.0f;
+            const f32 z = p.mZ + up + 1.0f / 128.0f;
+            if (OffScreen(view, Rhw(view, z), x, y))
+            {
+                continue;
+            }
+            const f32 spun = age < s.mFall ? age : s.mFall;
+            const f32 turn = Frac(s.mSeed) * kTwoPi + spun * (8.0f + 16.0f * Frac(s.mSeed >> 4));
+            // Higher is nearer the eye, drawn larger than the map's perspective alone would.
+            const f32 r = s.mSize * (1.0f + up * 2.5f);
+            if (pass == 0)
+            {
+                // The shadow, to the lower right, closing in on the shard as it comes down.
+                const f32 a = 120.0f - 200.0f * up;
+                Quad(view, count, x + up * 0.55f, y + up * 0.55f, p.mZ + 1.0f / 256.0f, s.mSize, turn,
+                     static_cast<u32>(a > 40.0f ? a : 40.0f) << 24);
+                continue;
+            }
+            // Glitter: now and then a shard catches the light, a falling one as it tumbles.
+            const f32 spark = powf(0.5f + 0.5f * sinf(static_cast<f32>(now) * (2.0f + 3.0f * Frac(s.mSeed >> 8)) + turn * 3.0f), 8.0f);
+            const f32 fade = age > kLie - kFade ? (kLie - age) / static_cast<f32>(kFade) : 1.0f;
+            const u32 a = static_cast<u32>(fade * (falling ? 215.0f + 40.0f * spark : 185.0f + 70.0f * spark));
+            const u32 v = static_cast<u32>(165.0f + 90.0f * spark);
+            Quad(view, count, x, y, z, r, turn, a << 24 | (v - 20) << 16 | (v - 4) << 8 | v);
+        }
+    }
+}
+
 void DrawGround(s32 layer)
 {
     if (layer < 0 || !(sLayers & 1u << layer) || !PortSettings::ShatteredGlass() || !gViewCamera)
     {
         return;
     }
-    if (!sShardPixels[kShardTex * kShardTex / 2 + kShardTex / 2])
-    {
-        for (s32 y = 0; y < kShardTex; y++)
-        {
-            for (s32 x = 0; x < kShardTex; x++)
-            {
-                const f32 d = fabsf(x + 0.5f - kShardTex / 2) + fabsf(y + 0.5f - kShardTex / 2);
-                const f32 a = d < kShardTex / 2 - 1 ? 1.0f : (d < kShardTex / 2 ? 0.5f : 0.0f);
-                sShardPixels[y * kShardTex + x] = 0x00FFFFFFu | static_cast<u32>(a * 255.0f) << 24;
-            }
-        }
-    }
-    static f32 sCorners[kMaxPatches * kMaxShards * 28];
-    static u32 sColours[kMaxPatches * kMaxShards];
+    LoadShardArt();
     const View view = CameraView(gViewCamera);
     const f64 now = PortFrameLoop::WorldSeconds();
     bool live = false;
@@ -768,71 +935,41 @@ void DrawGround(s32 layer)
     for (s32 i = 0; i < kMaxPatches; i++)
     {
         const Patch& p = sPatches[i];
-        if (p.mBorn <= 0.0 || Layer(p.mZ) != layer)
+        if (p.mBorn > 0.0 && Layer(p.mZ) == layer && now - p.mBorn <= kLie + 1.0)
         {
-            continue;
-        }
-        const f64 patchAge = now - p.mBorn;
-        if (patchAge > kLie + 1.0)
-        {
-            continue;
-        }
-        live = true;
-        for (s32 k = 0; k < p.mCount; k++)
-        {
-            const Shard& s = p.mShards[k];
-            const f32 age = static_cast<f32>(now - s.mBorn);
-            if (age < 0.0f || age >= kLie)
-            {
-                continue;
-            }
-            // The throw, one bounce at a third of it, then at rest.
-            const f32 t1 = age < kFlight ? age : kFlight;
-            const f32 t2 = age < kFlight ? 0.0f : (age - kFlight < kBounce ? age - kFlight : kBounce);
-            const f32 x = s.mX + s.mVX * (t1 + t2 * 0.35f), y = s.mY + s.mVY * (t1 + t2 * 0.35f);
-            f32 up = 0.0f;
-            if (age < kFlight)
-            {
-                up = 0.35f * 4.0f * (t1 / kFlight) * (1.0f - t1 / kFlight);
-            }
-            else if (age < kFlight + kBounce)
-            {
-                up = 0.09f * 4.0f * (t2 / kBounce) * (1.0f - t2 / kBounce);
-            }
-            const f32 z = p.mZ + up + 1.0f / 128.0f;
-            const f32 rhw = Rhw(view, z);
-            if (OffScreen(view, rhw, x, y))
-            {
-                continue;
-            }
-            const f32 turn = Frac(s.mSeed) * kTwoPi + (age < kFlight ? age * 18.0f : kFlight * 18.0f);
-            // Glitter: now and then a shard catches the light.
-            const f32 spark = powf(0.5f + 0.5f * sinf(static_cast<f32>(now) * (2.0f + 3.0f * Frac(s.mSeed >> 8)) + turn * 3.0f), 8.0f);
-            const f32 fade = age > kLie - kFade ? (kLie - age) / static_cast<f32>(kFade) : 1.0f;
-            const u32 a = static_cast<u32>(fade * (150.0f + 105.0f * spark));
-            const u32 v = static_cast<u32>(165.0f + 90.0f * spark);
-            sColours[count] = a << 24 | (v - 20) << 16 | (v - 4) << 8 | v;
-            const f32 ax = cosf(turn) * s.mSize * 1.6f, ay = sinf(turn) * s.mSize * 1.6f;
-            const f32 bx = -sinf(turn) * s.mSize * 0.9f, by = cosf(turn) * s.mSize * 0.9f;
-            const f32 wx[4] = {x - ax, x - bx, x + ax, x + bx}, wy[4] = {y - ay, y - by, y + ay, y + by};
-            const f32 us[4] = {0, 1, 1, 0}, vs[4] = {0, 0, 1, 1};
-            for (s32 c = 0; c < 4; c++)
-            {
-                f32* o = &sCorners[(count * 4 + c) * 7];
-                o[0] = view.mScale * (wx[c] - view.mX) * rhw + view.mCentreX;
-                o[1] = view.mScale * (wy[c] - view.mY) * rhw + view.mCentreY;
-                o[2] = us[c];
-                o[3] = vs[c];
-                o[4] = wx[c];
-                o[5] = wy[c];
-                o[6] = z;
-            }
-            count++;
+            live = true;
+            AddShards(view, p, now, false, count);
         }
     }
     if (!live)
     {
         sLayers &= ~(1u << layer);
+    }
+    if (count)
+    {
+        port_DrawParticles(3, kShardTex, kShardTex, sShardPixels, 1, sCorners, sColours, count, false);
+    }
+}
+
+// Falling glass is over the car it came out of, so it is drawn after that car's quad.
+void Over(Sprite* pSprite)
+{
+    const Car* pCar = pSprite->AsCar();
+    if (!pCar || !PortSettings::ShatteredGlass() || !gViewCamera)
+    {
+        return;
+    }
+    const f64 now = PortFrameLoop::WorldSeconds();
+    s32 count = 0;
+    for (s32 i = 0; i < kMaxPatches; i++)
+    {
+        const Patch& p = sPatches[i];
+        // A patch takes shards for a second, each in the air for 1.1 at most.
+        if (p.mBorn > 0.0 && p.mpCar == pCar && now - p.mBorn < 2.5)
+        {
+            LoadShardArt();
+            AddShards(CameraView(gViewCamera), p, now, true, count);
+        }
     }
     if (count)
     {
