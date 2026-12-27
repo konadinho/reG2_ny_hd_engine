@@ -1,4 +1,7 @@
 #include "sound_obj.hpp"
+#if defined(GTA2_PORT)
+#include "../port/src/sports.hpp"
+#endif
 #include "explosion_type.hpp"
 // Keep cSampleManager.hpp early: the include order changes the order VC6 emits the
 // sampManager and sound_obj calls in e.g. Type_9_InitCarEngineStartSound and SelectCarCarCollisionSound
@@ -2033,7 +2036,10 @@ bool sound_obj::Type_5_InitHornSound(sound_0x68* pSound)
     Car* pCar;
     if (GetCar(pSound->mEntityIndex, &pCar))
     {
-        const s32 car_model = pCar->mCarInfoIdx;
+        s32 car_model = pCar->mCarInfoIdx;
+#if defined(GTA2_PORT)
+        car_model = PortSports::SoundModel(car_model); // Port (P24): here and below, a sports car borrows its sounds
+#endif
         pSound->mSampIdx = GetVehicleAudioClass(car_model);
         pSound->mSpeedMultiplier = 600;
         pSound->mReleasingVolumeDivider = 1;
@@ -2313,6 +2319,9 @@ bool sound_obj::Type_3_InitCarAlarmSound(sound_0x68* pSound)
     if (GetCar(pSound->mEntityIndex, &pCar))
     {
         s32 car_model = pCar->mCarInfoIdx;
+#if defined(GTA2_PORT)
+        car_model = PortSports::SoundModel(car_model); // its pitch comes from the number
+#endif
         // The model picks one of four alarm tones and shifts its pitch
         switch (car_model & 3)
         {
@@ -2439,6 +2448,9 @@ MATCH_FUNC(0x417AC0)
 s32 sound_obj::samp_idx_for_model(s32 car_model) const
 {
     s32 result;
+#if defined(GTA2_PORT)
+    car_model = PortSports::SoundModel(car_model);
+#endif
 
     switch (car_model)
     {
@@ -2969,7 +2981,11 @@ void sound_obj::HandleCarEngineStartSound(Sound_Params* pParams)
                 this->msQueueSample.mReleasingSoundFlag = 1;
                 this->msQueueSample.mReleasingVolumeModificator = 2;
                 this->msQueueSample.mbIs2D = false;
+#if defined(GTA2_PORT)
+                if (PortSports::SoundModel(pParams->mpObj->mCarBcPtr->mCarInfoIdx) % 2)
+#else
                 if (pParams->mpObj->mCarBcPtr->mCarInfoIdx % 2)
+#endif
                 {
                     this->msQueueSample.mSampIdx = 1;
                 }
@@ -6612,7 +6628,10 @@ void sound_obj::GenerateRadioVehicleDescription_426F20(Car* pCar)
     }
     else
     {
-        const s32 car_info_idx = pCar->GetCarInfoIdx();
+        s32 car_info_idx = pCar->GetCarInfoIdx();
+#if defined(GTA2_PORT)
+        car_info_idx = PortSports::SoundModel(car_info_idx); // or the radio stops halfway
+#endif
         if (this->mCarInfoIdx != car_info_idx || sLastRadioCarRemap != static_cast<u16>(pCar->mCarSprite->get_remap()))
         {
             this->mCarInfoIdx = car_info_idx;

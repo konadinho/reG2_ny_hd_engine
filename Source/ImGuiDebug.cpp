@@ -1703,7 +1703,10 @@ void CC ImGuiDebugDraw()
                     "TANK",     "TANKER",   "TAXI",     "TBIRD",    "TOWTRUCK",  "TRAIN",    "TRAINCAB",  "TRAINFB",   "TRANCEAM",
                     "TRUKCAB1", "TRUKCAB2", "TRUKCONT", "TRUKTRNS", "TVVAN",     "VAN",      "VESPA",     "VTYPE",     "WBTWIN",
                     "WRECK0",   "WRECK1",   "WRECK2",   "WRECK3",   "WRECK4",    "WRECK5",   "WRECK6",    "WRECK7",    "WRECK8",
-                    "WRECK9",   "XK120",    "ZCX5",     "EDSELFBI", "HOTDOG_D4", "KRSNABUS", "None"};
+                    "WRECK9",   "XK120",    "ZCX5",     "EDSELFBI", "HOTDOG_D4", "KRSNABUS", "None",
+                    "CAR88",    "CAR89",    "CAR90",    "CAR91",    "CAR92",    "CAR93",    "CAR94",     "CAR95",     "CAR96",
+                    "CAR97",    "CAR98",    "CAR99",    "CAR100",   "CAR101",   "CAR102",   "CAR103",    "CAR104",    "CAR105",
+                    "CAR106",   "CAR107"};
 
                 const s32 carModelCount = sizeof(carModelNames) / sizeof(carModelNames[0]);
 

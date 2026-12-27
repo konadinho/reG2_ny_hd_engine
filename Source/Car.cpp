@@ -8,6 +8,7 @@
 #include "../port/src/blood_effects.hpp"
 // Port: SHATTERED GLASS, drawn only (HandleCarHitByObject, RepairDamage, the wreck).
 #include "../port/src/glass.hpp"
+#include "../port/src/sports.hpp"
 // Modified for nyc1999 (2026-12-14): optional car light and siren overrides from data/car_lights.ini.
 #include "../port/src/lights.hpp"
 #endif
@@ -578,11 +579,21 @@ void CarManager::DistributeCarsByRating()
     sBadCarModelsCount = 0;
     sAverageCarModelsCount = 0;
     sGoodCarModelsCount = 0;
+#if defined(GTA2_PORT)
+    PortSports::Reset(); // P24
+#endif
 
     for (; i < 256; i++)
     {
         if (gGtx_0x106C->does_car_exist(static_cast<u8>(i)))
         {
+#if defined(GTA2_PORT)
+            // Port (P24): the game's own lists stay as they are; SPORTS CARS puts its cars in their places.
+            if (i >= PortSports::kFirstModel)
+            {
+                continue;
+            }
+#endif
             if (bStartNetworkGame || gGtx_0x106C->IsCarModelInRecycleList(static_cast<u8>(i)))
             {
                 car_info* pInfo = gGtx_0x106C->get_car_info_5AA3B0(static_cast<u8>(i));
@@ -739,6 +750,12 @@ u32 CarManager::SelectTrafficCarModel(Player* pPlayer, gmp_zone_info* pZoneInfo,
             }
         }
     }
+#if defined(GTA2_PORT)
+    if (*pOutCategory == k_traffic_good || *pOutCategory == k_traffic_average)
+    {
+        result = PortSports::Traffic(result, *pOutCategory == k_traffic_good, mSuppressedModel);
+    }
+#endif
     return result;
 }
 

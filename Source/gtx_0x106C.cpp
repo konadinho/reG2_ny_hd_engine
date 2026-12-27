@@ -83,6 +83,14 @@ u16 gtx_0x106C::GetSpriteTrueIndex(s32 sprite_type, s16 sprite_idx) const
     {
         case sprite_types_enum::car_2:
             result = sprite_idx + mSpriteBase2->mCar;
+#if defined(GTA2_PORT)
+            // Port (P24): the sports cars' sprites follow the style's last sprite, past the six types SPRB counts.
+            if (sprite_idx >= mSpriteBase1->mCar)
+            {
+                result = static_cast<u16>(mSpriteBase1->mCar + mSpriteBase1->mPed + mSpriteBase1->mCodeObj + mSpriteBase1->mMapObj +
+                                          mSpriteBase1->mUser + mSpriteBase1->mFont + sprite_idx - mSpriteBase1->mCar);
+            }
+#endif
             break;
         case sprite_types_enum::ped_3:
             result = mSpriteBase2->mPed + sprite_idx;

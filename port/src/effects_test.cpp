@@ -14,6 +14,7 @@
 #include "char.hpp"
 #include "enums.hpp"
 #include "explosion_type.hpp"
+#include "sports.hpp"
 #include "map_0x370.hpp"
 #include "sprite.hpp"
 
@@ -145,6 +146,37 @@ void Tick()
                 fprintf(stderr, "FX_TEST: car %u model %d sprite %d at %p instance %d\n", static_cast<u32>(sUse), model, pCar->mCarSprite->mTypeSpriteIdx,
                         static_cast<void*>(pCar), pCar->mCarSprite->mInstanceId);
             }
+        }
+        // roll:n, the traffic's choice of a car n times in the player's zone: how many of each model, and how many of the
+        // good and average places went to sports cars.
+        else if (c.mName == "roll")
+        {
+            Player* pLocal = gGame_0x40->mLocalPlayer;
+            const Sprite* pSprite = pLocal->mPlayerPed->mGameObject->mSpritePtr;
+            gmp_zone_info* pZone = gMap_0x370->GetZoneInfoAt(pSprite->mXy.x.ToInt(), pSprite->mXy.y.ToInt());
+            static u32 sModels[256];
+            u32 suitable = 0, sports = 0;
+            for (s32 i = 0; i < static_cast<s32>(c.mArgs[0]) * 4 && pZone && suitable < static_cast<u32>(c.mArgs[0]); i++)
+            {
+                u16 category = 0;
+                pLocal->mTrafficSpawnCounter = 100;
+                const u32 model = gCarManager_6C->SelectTrafficCarModel(pLocal, pZone, Fix16(1), &category);
+                if (category == 1 || category == 3) // good or average
+                {
+                    suitable++;
+                    sports += model >= static_cast<u32>(PortSports::kFirstModel) ? 1 : 0;
+                    sModels[model & 0xFF]++;
+                }
+            }
+            fprintf(stderr, "FX_TEST: roll %u suitable %u sports:", suitable, sports);
+            for (s32 m = PortSports::kFirstModel; m < PortSports::kFirstModel + PortSports::kModels; m++)
+            {
+                if (sModels[m])
+                {
+                    fprintf(stderr, " %d=%u", m, sModels[m]);
+                }
+            }
+            fprintf(stderr, "\n");
         }
         else if (c.mName == "kill")
         {

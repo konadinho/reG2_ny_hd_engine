@@ -119,7 +119,7 @@ const Id kNycEffectsSettings[] = {kNycLightGroup, kNycDusk, kNycLampFalloff,
                                   kNycLampMirror,
 #endif
                                   kSunShadows, kNycSunStrength, kNycSeason, kSpriteSunShadows,
-                                  kNycEffectsGroup, kGibs, kGibsByCars, kGoreLevel, kBloodSkids, kWetBlood, kWetLook, kShatteredGlass};
+                                  kNycEffectsGroup, kGibs, kGibsByCars, kGoreLevel, kBloodSkids, kWetBlood, kWetLook, kShatteredGlass, kSportsCars};
 const s32 kNumNycEffectsSettings = sizeof(kNycEffectsSettings) / sizeof(kNycEffectsSettings[0]);
 
 namespace
@@ -127,8 +127,9 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL", L"WET LOOK", L"SHATTERED GLASS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"NYC1999 LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"NYC1999 MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"NYC1999 ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL", L"WET LOOK", L"SHATTERED GLASS", L"SPORTS CARS"};
 const wchar_t* const kReflections[] = {L"OFF", L"CLASSIC", L"FULL"};
+const wchar_t* const kSportsLevels[] = {L"OFF", L"RARE", L"NORMAL", L"MANY"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
 
 struct Language
@@ -462,6 +463,12 @@ const Translation kTranslations[] = {
     {L"SHOT CAR WINDOWS CRACK, THEN SHATTER", NULL, NULL,
      {L"LES VITRES TOUCHEES SE FISSURENT, PUIS VOLENT EN ECLATS", L"BESCHOSSENE AUTOSCHEIBEN BEKOMMEN RISSE UND ZERSPLITTERN",
       L"I VETRI COLPITI SI INCRINANO, POI VANNO IN FRANTUMI", L"LAS VENTANILLAS DISPARADAS SE AGRIETAN Y LUEGO ESTALLAN"}},
+    {L"SPORTS CARS", NULL, NULL, {L"VOITURES DE SPORT", L"SPORTWAGEN", L"AUTO SPORTIVE", L"COCHES DEPORTIVOS"}},
+    {L"SPORTS CARS OF THE TIME IN THE TRAFFIC", NULL, NULL,
+     {L"DES SPORTIVES D'EPOQUE DANS LA CIRCULATION", L"SPORTWAGEN DER ZEIT IM VERKEHR", L"SPORTIVE D'EPOCA NEL TRAFFICO",
+      L"DEPORTIVOS DE LA EPOCA EN EL TRAFICO"}},
+    {L"RARE", NULL, NULL, {L"RARES", L"SELTEN", L"RARE", L"POCOS"}},
+    {L"MANY", NULL, NULL, {L"BEAUCOUP", L"VIELE", L"MOLTE", L"MUCHOS"}},
     {L"BLOOD SKIDS", NULL, NULL, {L"DERAPAGES SANGLANTS", L"BLUTIGE BREMSSPUREN", L"SGOMMATE DI SANGUE", L"DERRAPES DE SANGRE"}},
     {L"A CAR SLIDING THROUGH BLOOD PAINTS THE ROAD RED UNTIL ITS TYRES RUN DRY", NULL, NULL,
      {L"UNE AUTO QUI DERAPE DANS LE SANG PEINT LA ROUTE EN ROUGE", L"EIN AUTO, DAS DURCH BLUT RUTSCHT, MALT DIE STRASSE ROT",
@@ -844,6 +851,8 @@ const char* ScreenName(Id id)
             return "gl_hires_ground_set";
         case kShatteredGlass:
             return "gl_shattered_glass";
+        case kSportsCars:
+            return "mod_sports_cars";
         case kGoreLevel:
             return "gl_gore_level";
         case kWetLook:
@@ -2032,6 +2041,8 @@ const wchar_t* Help(Id id)
             return L"HOW STRONG THE SHEEN OF FRESH BLOOD IS";
         case kShatteredGlass:
             return L"SHOT CAR WINDOWS CRACK, THEN SHATTER";
+        case kSportsCars:
+            return L"SPORTS CARS OF THE TIME IN THE TRAFFIC";
         case kBloodSkids:
             return L"A CAR SLIDING THROUGH BLOOD PAINTS THE ROAD RED UNTIL ITS TYRES RUN DRY";
         case kGoreLevel:
@@ -2172,6 +2183,11 @@ bool BloodEffects()
     return Screen(kBloodEffects) != 0;
 }
 
+s32 SportsCars()
+{
+    return Clamp(Screen(kSportsCars), 0, 3);
+}
+
 bool ShatteredGlass()
 {
     return Enabled(kShatteredGlass) && Screen(kShatteredGlass) != 0;
@@ -2292,6 +2308,7 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pValue = ReflectionsMode();
             return true;
         case kGoreLevel:
+        case kSportsCars:
             *pMin = 0;
             *pMax = 3;
             *pValue = Clamp(Screen(id), 0, 3);
@@ -2429,6 +2446,9 @@ void Value(Id id, wchar_t* pOut)
             break;
         case kGoreLevel:
             swprintf(pOut, L"%d", Clamp(Screen(id), 0, 3));
+            break;
+        case kSportsCars:
+            Format(pOut, kValueLength, L"%ls", Translate(kSportsLevels[SportsCars()]));
             break;
         case kWetLook:
             swprintf(pOut, L"%d", WetLookStep() * kWetLookStep);
@@ -2760,6 +2780,7 @@ void Change(Id id, s32 delta)
             break;
         }
         case kGoreLevel:
+        case kSportsCars:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(Screen(id) + delta, 0, 3));
             break;
         case kWetLook:

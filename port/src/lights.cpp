@@ -205,7 +205,7 @@ struct CarLightOverride
     SirenSlotOverride siren[4]; // 0: light_165, 1: 171, 2: 172, 3: 173
 };
 
-const s32 kMaxCarModels = 96;
+const s32 kMaxCarModels = 256; // one for every model number a style can have
 CarLightOverride sDefaultCarLights;
 CarLightOverride sModelCarLights[kMaxCarModels];
 unsigned sCarLightsReadGen;
@@ -277,6 +277,16 @@ s32 ParseModelSection(const char* name)
         char* pEnd = NULL;
         long idx = strtol(name, &pEnd, 10);
         if (pEnd && *pEnd == '\0' && idx >= 0 && idx < kMaxCarModels)
+        {
+            return static_cast<s32>(idx);
+        }
+    }
+    const char* pNumber;
+    if (StartsWithNoCase(name, "car", &pNumber) && isdigit(static_cast<unsigned char>(*pNumber))) // [car88]: no name in the list
+    {
+        char* pEnd = NULL;
+        const long idx = strtol(pNumber, &pEnd, 10);
+        if (*pEnd == '\0' && idx >= 0 && idx < kMaxCarModels)
         {
             return static_cast<s32>(idx);
         }

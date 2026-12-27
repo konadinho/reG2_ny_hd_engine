@@ -197,7 +197,22 @@ void TextureCache::ReadTextures()
 // 9.6f 0x4C2F30
 inline void RemapTextureSet::AllocOfType(s32 sprite_type, s32 pal_type)
 {
-    Alloc(gGtx_0x106C->GetSpriteBaseOfType(sprite_type), gGtx_0x106C->GetPaletteBaseOfType(pal_type), sprite_type, pal_type);
+    s16 count = gGtx_0x106C->GetSpriteBaseOfType(sprite_type);
+#if defined(GTA2_PORT)
+    // Port (P24): SPRB's count of car sprites does not know the sports cars'.
+    if (sprite_type == sprite_types_enum::car_2)
+    {
+        for (s32 i = 0; i < 256; i++)
+        {
+            if (gGtx_0x106C->does_car_exist(static_cast<u8>(i)))
+            {
+                const s16 end = static_cast<s16>(gGtx_0x106C->get_car_info_5AA3B0(static_cast<u8>(i))->sprite + 1);
+                count = end > count ? end : count;
+            }
+        }
+    }
+#endif
+    Alloc(count, gGtx_0x106C->GetPaletteBaseOfType(pal_type), sprite_type, pal_type);
 }
 
 #if defined(GTA2_PORT) && defined(GTA2_PORT_SDL)

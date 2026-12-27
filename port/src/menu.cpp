@@ -797,7 +797,8 @@ bool OffInNetworkGame(const Item& item)
         (id == PortSettings::kControls || id == PortSettings::kZoom || id == PortSettings::kCarZoom || id == PortSettings::kCarCamera ||
          id == PortSettings::kMinimap || need == PortSettings::kControls || need == PortSettings::kMinimap ||
          id == PortSettings::kGibs || id == PortSettings::kGibsByCars || id == PortSettings::kNycDusk || id == PortSettings::kNycSeason ||
-         id == PortSettings::kSunShadows || id == PortSettings::kNycSunStrength || id == PortSettings::kSpriteSunShadows);
+         id == PortSettings::kSunShadows || id == PortSettings::kNycSunStrength || id == PortSettings::kSpriteSunShadows ||
+         id == PortSettings::kSportsCars);
 }
 
 bool IsEnabled(const Item& item)

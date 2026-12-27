@@ -1,4 +1,7 @@
 #include "CarInfoTable.hpp"
+#if defined(GTA2_PORT)
+#include "../port/src/sports.hpp"
+#endif
 #include "Globals.hpp"
 #include "crt_stubs.hpp"
 #include "enums.hpp"
@@ -631,6 +634,9 @@ MATCH_FUNC(0x4546d0)
 void CarInfoTable::LoadModelPhysics()
 {
     u32 number_of_cars = gGtx_0x106C->get_number_of_cars();
+#if defined(GTA2_PORT)
+    number_of_cars = PortSports::BaseCarCount(); // Port (P24): the sports cars' records are in data\sports.gci
+#endif
     u32 data_size;
     size_t file_size;
     void* file_content = File::ReadFileToBuffer(sFileName, &file_size);
@@ -673,6 +679,9 @@ void CarInfoTable::LoadModelPhysics()
         ModelPhysics* pPhysics = &mRawData804[i];
         mModelPhysicsArray[pPhysics->mModel] = pPhysics;
     }
+#if defined(GTA2_PORT)
+    PortSports::LoadPhysics(mModelPhysicsArray);
+#endif
 }
 
 MATCH_FUNC(0x454840)
@@ -712,6 +721,10 @@ MATCH_FUNC(0x4549c0)
 void CarInfoTable::ConvertAllMass()
 {
     u32 number_of_cars = gGtx_0x106C->get_number_of_cars();
+#if defined(GTA2_PORT)
+    number_of_cars = PortSports::BaseCarCount();
+    PortSports::ConvertMass();
+#endif
     for (u32 i = 0; i < number_of_cars; i++)
     {
         mRawData804[i].ConvertMass();
@@ -751,6 +764,9 @@ void CarInfoTable::Clear()
 MATCH_FUNC(0x454aa0)
 void CarInfoTable::Free()
 {
+#if defined(GTA2_PORT)
+    PortSports::FreePhysics();
+#endif
     delete[] mRawData400;
     mRawData400 = NULL;
 

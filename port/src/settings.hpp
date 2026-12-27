@@ -91,6 +91,7 @@ enum Id
     kGoreLevel,     // how much more blood than the game's, 0 to 3 (gore.hpp)
     kWetLook,       // how strong WET BLOOD's sheen is, 0 to 100
     kShatteredGlass, // shot car windows crack, then shatter (glass.hpp)
+    kSportsCars,     // how many of the district's sports cars are in the traffic, 0 to 3 (sports.hpp)
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -171,6 +172,8 @@ bool BloodEffects();
 // BLOOD SKIDS: how much blood a tyre carries sets its track's length, and a slide draws it red; needs BLOOD EFFECTS.
 bool BloodSkids();
 bool ShatteredGlass();
+// SPORTS CARS, 0 to 3: OFF, RARE, NORMAL, MANY.
+s32 SportsCars();
 // GORE LEVEL, 0 to 3: 0 the game's blood; needs BLOOD.
 s32 GoreLevel();
 // SUN ON CARS, or REFLECTIONS set to FULL, which has it in it.
