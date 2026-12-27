@@ -5,6 +5,8 @@
 
 #include "Car.hpp"
 #include "CarPhysics.hpp"
+#include "Crushers.hpp"
+#include "saves.hpp"
 #include "Char_Pool.hpp"
 #include "Game.hpp"
 #include "Object_5C.hpp"
@@ -155,7 +157,7 @@ void Tick()
             const Sprite* pSprite = pLocal->mPlayerPed->mGameObject->mSpritePtr;
             gmp_zone_info* pZone = gMap_0x370->GetZoneInfoAt(pSprite->mXy.x.ToInt(), pSprite->mXy.y.ToInt());
             static u32 sModels[256];
-            u32 suitable = 0, sports = 0;
+            u32 suitable = 0, sports = 0, good = 0;
             for (s32 i = 0; i < static_cast<s32>(c.mArgs[0]) * 4 && pZone && suitable < static_cast<u32>(c.mArgs[0]); i++)
             {
                 u16 category = 0;
@@ -164,11 +166,12 @@ void Tick()
                 if (category == 1 || category == 3) // good or average
                 {
                     suitable++;
+                    good += category == 1 ? 1 : 0;
                     sports += model >= static_cast<u32>(PortSports::kFirstModel) ? 1 : 0;
                     sModels[model & 0xFF]++;
                 }
             }
-            fprintf(stderr, "FX_TEST: roll %u suitable %u sports:", suitable, sports);
+            fprintf(stderr, "FX_TEST: roll %u suitable %u sports (%u good places):", suitable, sports, good);
             for (s32 m = PortSports::kFirstModel; m < PortSports::kFirstModel + PortSports::kModels; m++)
             {
                 if (sModels[m])
@@ -251,6 +254,14 @@ void Tick()
                 PortBloodEffects::Hit(sSpawned[sUse], pPed->mGameObject, Fix16_Point(Fix16(2), Fix16(2)));
                 pPed->Kill();
             }
+        }
+        else if (c.mName == "crush" && sUse < sSpawned.size()) // the car in use into the level's first crusher
+        {
+            gCrusherPool_94->CrushCarWithCrusher(sSpawned[sUse], 0);
+        }
+        else if (c.mName == "autosave") // as AUTOSAVE writes it, the player where he is
+        {
+            fprintf(stderr, "FX_TEST: tick %u autosave %d\n", sTick, PortSaves::Autosave() ? 1 : 0);
         }
         else if (c.mName == "armour" && sUse < sSpawned.size())
         {
