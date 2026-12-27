@@ -28,6 +28,8 @@ u8 sPack[kModels]; // this style's cars, shuffled
 s32 sPackSize;
 bool sUsed[kModels];
 u32 sRandom = 1; // its own: the game's generators go as without the mod
+u8 sDeck[100];
+s32 sDeckLeft;
 
 u32 Random(u32 n)
 {
@@ -35,6 +37,23 @@ u32 Random(u32 n)
     sRandom ^= sRandom >> 17;
     sRandom ^= sRandom << 5;
     return sRandom % n;
+}
+
+// A chance of percent in 100, dealt from a shuffled hundred: every hundred places have exactly that many, so a short
+// stretch of play gets the setting's share and not a lucky or unlucky run.
+bool Chance(u32 percent)
+{
+    if (!sDeckLeft)
+    {
+        for (s32 i = 0; i < 100; i++)
+        {
+            const u32 j = Random(i + 1);
+            sDeck[i] = sDeck[j];
+            sDeck[j] = static_cast<u8>(i);
+        }
+        sDeckLeft = 100;
+    }
+    return sDeck[--sDeckLeft] < percent;
 }
 
 // car_info::rating's tens: 2 the good cars, which only a good car's place goes to.
@@ -158,6 +177,7 @@ void Reset()
 {
     sRandom = 0x1999;
     sPackSize = 0;
+    sDeckLeft = 0;
     memset(sUsed, 0, sizeof(sUsed));
     for (s32 i = kFirstModel; i < kFirstModel + kModels; i++)
     {
@@ -177,7 +197,7 @@ s32 Traffic(s32 model, bool bGood, s32 suppressed)
         return model;
     }
     const s32 level = PortSettings::SportsCars();
-    if (!level || Random(100) >= kPercent[level])
+    if (!level || !Chance(kPercent[level]))
     {
         return model;
     }
