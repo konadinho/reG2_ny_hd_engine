@@ -7774,6 +7774,13 @@ bool TrafficSpawner::SpawnTrafficCar(s32 spawn_type, s32 arrow_direction, s32 bl
                                     {
                                         return false; // a full car pool
                                     }
+                                    // Port: GTA2_SPAWN_LOG prints every traffic car, to compare two builds' traffic.
+                                    static const bool sSpawnLog = getenv("GTA2_SPAWN_LOG") != NULL;
+                                    if (sSpawnLog)
+                                    {
+                                        fprintf(stderr, "SPAWN model %d category %d at %d %d\n", car_model, static_cast<s32>(traffic_category),
+                                                car_x.ToInt(), car_y.ToInt());
+                                    }
 #endif
                                     if (car_model != car_model_enum::SWATVAN && car_model != car_model_enum::COPCAR &&
                                         car_model != car_model_enum::JEEP && car_model != car_model_enum::EDSELFBI)
