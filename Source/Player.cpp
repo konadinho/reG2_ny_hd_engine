@@ -2898,6 +2898,14 @@ void Player::RestoreCarsFromSave()
         if (gGameSave.mCarAndScriptData.mSavedCars.mX[i].mValue > kZero_6FE610 &&
             gGameSave.mCarAndScriptData.mSavedCars.mY[i].mValue > kZero_6FE610)
         {
+#if defined(GTA2_PORT)
+            // Port: a save made with a car this style does not have (a sports car, loaded with NYC1999 ART off) goes without
+            // it, the player on foot where the car was.
+            if (!gGtx_0x106C->does_car_exist(static_cast<u8>(gGameSave.mCarAndScriptData.mSavedCars.mCarModel[i])))
+            {
+                continue;
+            }
+#endif
             Car* pNewCar = gCarManager_6C->SpawnFullSizeCar(gGameSave.mCarAndScriptData.mSavedCars.mX[i].mValue,
                                                                 gGameSave.mCarAndScriptData.mSavedCars.mY[i].mValue,
                                                                 gGameSave.mCarAndScriptData.mSavedCars.mZ[i].mValue,
