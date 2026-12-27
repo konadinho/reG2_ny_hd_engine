@@ -104,6 +104,24 @@ s32 SoundModel(s32 model)
     return model >= kFirstModel && model < kFirstModel + kModels ? kSoundFrom[model - kFirstModel] : model;
 }
 
+s32 RadioModel(s32 model)
+{
+    if (model < kFirstModel)
+    {
+        return model;
+    }
+    const s32 donor = SoundModel(model);
+    switch (donor)
+    {
+        case 70: // radio
+            return 37;
+        case 82: // radio
+            return 37;
+        default:
+            return donor;
+    }
+}
+
 u32 BaseCarCount()
 {
     u32 n = 0;

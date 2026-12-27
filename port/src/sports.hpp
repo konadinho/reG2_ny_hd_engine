@@ -13,6 +13,8 @@ const s32 kModels = 20;
 
 // The model whose sounds this one borrows: an original sports car for the twenty, itself for every other.
 s32 SoundModel(s32 model);
+// The same for the police radio's description, which knows fewer models: a sports car whose donor it lacks takes one it has.
+s32 RadioModel(s32 model);
 
 // The style's cars below kFirstModel: the records data\nyc.gci has to hold.
 u32 BaseCarCount();

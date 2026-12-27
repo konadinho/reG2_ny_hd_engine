@@ -6630,7 +6630,7 @@ void sound_obj::GenerateRadioVehicleDescription_426F20(Car* pCar)
     {
         s32 car_info_idx = pCar->GetCarInfoIdx();
 #if defined(GTA2_PORT)
-        car_info_idx = PortSports::SoundModel(car_info_idx); // or the radio stops halfway
+        car_info_idx = PortSports::RadioModel(car_info_idx); // or the radio stops halfway
 #endif
         if (this->mCarInfoIdx != car_info_idx || sLastRadioCarRemap != static_cast<u16>(pCar->mCarSprite->get_remap()))
         {
@@ -7496,7 +7496,11 @@ void sound_obj::ChooseRadioEmitterForVehicle()
     mMainVariant = 1;
 
     u8 emitter;
+#if defined(GTA2_PORT)
+    switch (PortSports::SoundModel(pCar->GetCarInfoIdx())) // Port (P24): a sports car plays its donor's station
+#else
     switch (pCar->GetCarInfoIdx())
+#endif
     {
         case car_model_enum::VTYPE:
             emitter = FindEmitterByStation(5);
