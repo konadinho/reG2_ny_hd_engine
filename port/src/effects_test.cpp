@@ -9,6 +9,7 @@
 #include "saves.hpp"
 #include "Char_Pool.hpp"
 #include "Game.hpp"
+#include "net_hooks.hpp"
 #include "Object_5C.hpp"
 #include "Ped.hpp"
 #include "PedRefTable.hpp"
@@ -255,6 +256,10 @@ void Tick()
                 pPed->Kill();
             }
         }
+        else if (c.mName == "traffic") // traffic:n, at most n cars of traffic from now on (0 for an empty road)
+        {
+            gPortTrafficCap = static_cast<s32>(c.mArgs[0]);
+        }
         else if (c.mName == "crush" && sUse < sSpawned.size()) // the car in use into the level's first crusher
         {
             gCrusherPool_94->CrushCarWithCrusher(sSpawned[sUse], 0);
@@ -330,6 +335,10 @@ void Tick()
             {
                 fprintf(stderr, "FX_TEST: tick %u at (%.2f, %.2f, %.2f) angle %.0f %s", sTick, pSprite->mXy.x.ToFloat(), pSprite->mXy.y.ToFloat(),
                         pSprite->mZpos.ToFloat(), pSprite->mRotation.rValue / 4.0f, pCar ? "in a car" : "on foot");
+                if (pCar && pCar->mPhysics)
+                {
+                    fprintf(stderr, " speed %.3f", pCar->GetCarLinearSpeed().ToFloat());
+                }
                 for (s32 w = 0; w < 4 && pCar && pCar->mPhysics; w++)
                 {
                     fprintf(stderr, " %c", pCar->mPhysics->mLastSkidPos[w].IsNull() ? '-' : 'S');
