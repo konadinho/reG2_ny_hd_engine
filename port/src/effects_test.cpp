@@ -312,6 +312,10 @@ void Tick()
         {
             fprintf(stderr, "FX_TEST: tick %u art mask %08x\n", sTick, sSpawned[sUse]->mDamagedAreas.m_var);
         }
+        else if (c.mName == "siren" && sUse < sSpawned.size())
+        {
+            sSpawned[sUse]->ToggleEmergencyLights();
+        }
         else if (c.mName == "blast")
         {
             gObject_5C->CreateExplosion(x, y, pPlayer->get_cam_z(), Ang16(0), explosion_type::small_18, 0);

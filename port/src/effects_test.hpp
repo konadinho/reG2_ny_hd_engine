@@ -9,6 +9,7 @@
 //     health:n         the player's health
 // (ped, shoot and blast at the player's height)
 //     push:speed       the player's car set moving where it points, in blocks a tick
+//     siren            the siren and roof lights of the car in use switched on or off
 //     find:w:h         logs the flat stretches of road that big
 //     where            logs the player's place, and its car's wheels sliding
 // Ticks count from the level's start. Without the variable nothing here runs.
