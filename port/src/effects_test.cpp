@@ -151,7 +151,7 @@ void Tick()
             }
         }
         // roll:n, the traffic's choice of a car n times in the player's zone: how many of each model, and how many of the
-        // good and average places went to sports cars.
+        // good and average places went to sports cars, the first twelve in order. roll:n:1 is as if none of them could spawn.
         else if (c.mName == "roll")
         {
             Player* pLocal = gGame_0x40->mLocalPlayer;
@@ -159,6 +159,7 @@ void Tick()
             gmp_zone_info* pZone = gMap_0x370->GetZoneInfoAt(pSprite->mXy.x.ToInt(), pSprite->mXy.y.ToInt());
             static u32 sModels[256];
             u32 suitable = 0, sports = 0, good = 0;
+            char first[64] = "";
             for (s32 i = 0; i < static_cast<s32>(c.mArgs[0]) * 4 && pZone && suitable < static_cast<u32>(c.mArgs[0]); i++)
             {
                 u16 category = 0;
@@ -170,6 +171,14 @@ void Tick()
                     good += category == 1 ? 1 : 0;
                     sports += model >= static_cast<u32>(PortSports::kFirstModel) ? 1 : 0;
                     sModels[model & 0xFF]++;
+                    if (c.mArgs[1] == 0)
+                    {
+                        PortSports::Spawned(model);
+                    }
+                    if (model >= static_cast<u32>(PortSports::kFirstModel) && sports <= 12)
+                    {
+                        snprintf(first + strlen(first), sizeof(first) - strlen(first), " %u", model);
+                    }
                 }
             }
             fprintf(stderr, "FX_TEST: roll %u suitable %u sports (%u good places):", suitable, sports, good);
@@ -180,7 +189,7 @@ void Tick()
                     fprintf(stderr, " %d=%u", m, sModels[m]);
                 }
             }
-            fprintf(stderr, "\n");
+            fprintf(stderr, " first:%s\n", first);
         }
         else if (c.mName == "kill")
         {

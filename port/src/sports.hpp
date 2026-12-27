@@ -23,8 +23,10 @@ void LoadPhysics(ModelPhysics** pByModel);
 void ConvertMass();
 void FreePhysics();
 
-// With the level's traffic lists: the district's pack, and the random generator from its start.
+// With the level's traffic lists: the district's pack, shuffled.
 void Reset();
 // The car the traffic chose, of the good (or else average) category: it, or a sports car in its place.
 s32 Traffic(s32 model, bool bGood, s32 suppressed);
+// A car of the traffic is on the road: if a sports car, its turn in the round is taken.
+void Spawned(s32 model);
 } // namespace PortSports

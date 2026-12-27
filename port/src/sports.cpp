@@ -3,6 +3,7 @@
 #include "CarInfoTable.hpp"
 #include "File.hpp"
 #include "crt_stubs.hpp"
+#include "debug.hpp"
 #include "error.hpp"
 #include "gtx_0x106C.hpp"
 #include "saves.hpp"
@@ -10,6 +11,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 extern bool bStartNetworkGame;
 
@@ -27,7 +29,7 @@ u32 sRecords;
 u8 sPack[kModels]; // this style's cars, shuffled
 s32 sPackSize;
 bool sUsed[kModels];
-u32 sRandom = 1; // its own: the game's generators go as without the mod
+u32 sRandom; // its own: the game's generators go as without the mod
 u8 sDeck[100];
 s32 sDeckLeft;
 
@@ -82,7 +84,6 @@ s32 Next(bool bGood, s32 suppressed)
         {
             if (!sUsed[i] && sPack[i] != suppressed && (bGood || !GoodOnly(sPack[i])))
             {
-                sUsed[i] = true;
                 return sPack[i];
             }
         }
@@ -193,7 +194,10 @@ void ConvertMass()
 
 void Reset()
 {
-    sRandom = 0x1999;
+    if (!sRandom) // once a run, from the clock: each level deals its own order
+    {
+        sRandom = static_cast<u32>(time(NULL)) * 2654435761u | 1;
+    }
     sPackSize = 0;
     sDeckLeft = 0;
     memset(sUsed, 0, sizeof(sUsed));
@@ -207,10 +211,22 @@ void Reset()
     Shuffle();
 }
 
+void Spawned(s32 model)
+{
+    for (s32 i = 0; i < sPackSize; i++)
+    {
+        if (sPack[i] == model)
+        {
+            sUsed[i] = true;
+        }
+    }
+}
+
 s32 Traffic(s32 model, bool bGood, s32 suppressed)
 {
     static const u32 kPercent[4] = {0, 5, 12, 25};
-    if (!sPackSize || bStartNetworkGame || PortSaves::Replaying())
+    // None where the traffic must be the game's own: network games, and replays played or recorded.
+    if (!sPackSize || bStartNetworkGame || PortSaves::Replaying() || bDo_release_replay)
     {
         return model;
     }

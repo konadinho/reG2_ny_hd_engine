@@ -7791,6 +7791,7 @@ bool TrafficSpawner::SpawnTrafficCar(s32 spawn_type, s32 arrow_direction, s32 bl
                                     {
                                         return false; // a full car pool
                                     }
+                                    PortSports::Spawned(car_model); // P24
                                     // Port: GTA2_SPAWN_LOG prints every traffic car, to compare two builds' traffic.
                                     static const bool sSpawnLog = getenv("GTA2_SPAWN_LOG") != NULL;
                                     if (sSpawnLog)

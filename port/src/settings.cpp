@@ -1770,6 +1770,8 @@ Id Requirement(Id id)
             return kBloodEffects;
         case kShatteredGlass:
             return kNycHdTextures; // the window masks are drawn for the HD cars
+        case kSportsCars:
+            return kNycArt; // the cars are in its styles
         case kGoreLevel:
             return kBlood;
         case kWetLook:
