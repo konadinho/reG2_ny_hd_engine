@@ -3,7 +3,7 @@
 // scripts/build_wet_blood.py) times a wetness the port sets for the draw from the pool's age, times WET LOOK. Purely visual: no game random numbers, nothing the simulation reads.
 #pragma once
 
-#include "Fix16.hpp"
+#include "fix16.hpp"
 
 class Sprite;
 
