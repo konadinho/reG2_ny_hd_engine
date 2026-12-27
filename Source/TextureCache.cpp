@@ -200,7 +200,7 @@ inline void RemapTextureSet::AllocOfType(s32 sprite_type, s32 pal_type)
     s16 count = gGtx_0x106C->GetSpriteBaseOfType(sprite_type);
 #if defined(GTA2_PORT)
     // Port (P24): SPRB's count of car sprites does not know the sports cars'.
-    if (sprite_type == sprite_types_enum::car_2)
+    if (sprite_type == sprite_types_enum::car_2 && count) // the front end's style has no car table
     {
         for (s32 i = 0; i < 256; i++)
         {
