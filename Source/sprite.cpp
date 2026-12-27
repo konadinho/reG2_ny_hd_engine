@@ -55,9 +55,9 @@ static void PortSyncCarMask(u16 mask_idx, u16 sprite_idx, u32 delta_mask, bool c
     u32 non_hd_bits = delta_mask & ~0x1Fu;
     if (non_hd_bits)
     {
-        for (u8 bit = 7; bit <= 31; bit++)
+        for (u8 bit = 5; bit <= 31; bit++)
         {
-            if ((bit <= 15 || bit >= 24) && (non_hd_bits & (1u << bit)) && port_HasHiresDoor(sprite_idx, bit))
+            if ((non_hd_bits & (1u << bit)) && port_HasHiresDoor(sprite_idx, bit))
             {
                 non_hd_bits &= ~(1u << bit);
             }

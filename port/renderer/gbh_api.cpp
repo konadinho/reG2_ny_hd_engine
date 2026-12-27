@@ -308,6 +308,7 @@ std::unordered_map<const void*, std::string> gStyNames;
 std::unordered_map<const void*, HiresStyleBank> gHiresBanks;
 const void* gGameStyleCache = 0;
 std::unordered_set<std::string> gHiresMissing;
+std::unordered_set<std::string> gHiresPresent; // HiresFileExists' answers: it is asked for every lit car, every frame
 
 bool LoadPngRgba(const char* path, std::vector<u32>* pOut, s32* pW, s32* pH)
 {
@@ -350,6 +351,10 @@ bool LoadPngRgba(const char* path, std::vector<u32>* pOut, s32* pW, s32* pH)
 
 bool HiresFileExists(const char* path)
 {
+    if (gHiresPresent.count(path))
+    {
+        return true;
+    }
     if (gHiresMissing.count(path))
     {
         return false;
@@ -369,6 +374,7 @@ bool HiresFileExists(const char* path)
         return false;
     }
     SDL_CloseIO(pIo);
+    gHiresPresent.insert(path);
     return true;
 }
 
@@ -783,6 +789,37 @@ void StampCarMaskOverlay(std::vector<u32>& outPixels, s32 outW, s32 outH, const 
     }
 }
 
+// nyc1999: a car's lamps by delta bit: 5 brake light, 6 headlight, 15 to 20 roof lights, and 22 and 23, which are 5 and 6
+// mirrored. Each has its lit picture in sprite_NNNN_dK.png, and what of it glows by night in sprite_NNNN_dK_e.png; without
+// a picture the 8-bit delta is stamped as before.
+const u32 kCarLightBits = 1u << 5 | 1u << 6 | 0x3Fu << 15 | 1u << 22 | 1u << 23;
+
+bool BlendCarLights(const char* pStem, const char* pSuffix, u32 deltaMask, std::vector<u32>& pixels, s32 w, s32 h)
+{
+    bool any = false;
+    for (u32 bit = 5; bit <= 23; bit++)
+    {
+        if (!(deltaMask & kCarLightBits & (1u << bit)))
+        {
+            continue;
+        }
+        char path[256];
+        snprintf(path, sizeof(path), "%s_d%u%s.png", pStem, bit >= 22 ? bit - 17 : bit, pSuffix);
+        std::vector<u32> lamp;
+        s32 lw = 0, lh = 0;
+        if (LoadPngRgba(path, &lamp, &lw, &lh) && lw == w && lh == h)
+        {
+            if (bit >= 22)
+            {
+                MirrorHorizRgba(lamp, lw, lh);
+            }
+            BlendOverRgba(pixels, lamp);
+            any = true;
+        }
+    }
+    return any;
+}
+
 bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem, u32* pDmgMask, s32 subFrame = 0)
 {
     if (pSidecarStem)
@@ -876,6 +913,18 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                         }
                     }
                 }
+                if (state.mDeltaMask & kCarLightBits)
+                {
+                    if (!any)
+                    {
+                        *pW = (s32)meta.mW * 4;
+                        *pH = (s32)meta.mH * 4;
+                        outPixels.assign((size_t)(*pW) * (*pH), 0);
+                    }
+                    char stem[256];
+                    snprintf(stem, sizeof(stem), "data/hires/%s/sprite_%04u", bank.mStyle.c_str(), (unsigned)state.mSpriteIdx);
+                    any = BlendCarLights(stem, "", state.mDeltaMask, outPixels, *pW, *pH) || any;
+                }
                 if (!state.mOverlay.empty() && state.mOverlayW > 0 && state.mOverlayH > 0)
                 {
                     if (!any)
@@ -922,12 +971,8 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                 }
             }
             ApplyHiresRemapTint(bank.mStyle, meta, pData->mPalId, outPixels, *pW, *pH, state.mDeltaMask);
-            for (u32 bit = 0; bit <= 15; bit++)
+            for (u32 bit = 0; bit < 5; bit++)
             {
-                if (bit >= 5 && bit < 15)
-                {
-                    continue;
-                }
                 if (!(state.mDeltaMask & (1u << bit)))
                 {
                     continue;
@@ -941,6 +986,7 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
                     BlendOverRgba(outPixels, dpx);
                 }
             }
+            BlendCarLights(stem, "", state.mDeltaMask, outPixels, *pW, *pH);
             StampCarMaskOverlay(outPixels, *pW, *pH, state, pTexture);
             if (pSidecarStem)
             {
@@ -948,7 +994,7 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
             }
             if (pDmgMask)
             {
-                *pDmgMask = state.mDeltaMask & 0x1Fu;
+                *pDmgMask = state.mDeltaMask & (0x1Fu | kCarLightBits);
             }
             return true;
         }
@@ -1253,10 +1299,20 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 std::string emPath = sidecarStem + "_e.png";
                 std::vector<u32> emPx;
                 s32 emW = 0, emH = 0;
-                if (LoadPngRgba(emPath.c_str(), &emPx, &emW, &emH))
+                hasEm = LoadPngRgba(emPath.c_str(), &emPx, &emW, &emH);
+                // A car's lit lamps glow by night.
+                if (dmgMask & kCarLightBits)
+                {
+                    if (!hasEm)
+                    {
+                        emW = hdW, emH = hdH;
+                        emPx.assign((size_t)hdW * hdH, 0);
+                    }
+                    hasEm = BlendCarLights(sidecarStem.c_str(), "_e", dmgMask, emPx, emW, emH) || hasEm;
+                }
+                if (hasEm)
                 {
                     gRenderer->UploadSidecar(pData->mTex[variant], 0, emW, emH, &emPx[0], mip);
-                    hasEm = true;
                 }
             }
             if (!hasEm)
@@ -2641,6 +2697,7 @@ void port_SetHiresTextures(bool enabled)
     {
         gHiresTextures = enabled;
         gHiresMissing.clear();
+        gHiresPresent.clear();
         for (auto& kv : gHiresBanks)
         {
             std::fill(kv.second.mSubFrameCounts.begin(), kv.second.mSubFrameCounts.end(), 0xFF);
@@ -2664,6 +2721,7 @@ void port_SetPedInbetweens(bool enabled)
     {
         gPedInbetweens = enabled;
         gHiresMissing.clear();
+        gHiresPresent.clear();
         for (auto& kv : gHiresBanks)
         {
             std::fill(kv.second.mSubFrameCounts.begin(), kv.second.mSubFrameCounts.end(), 0xFF);
@@ -2863,6 +2921,7 @@ void port_SetStyleName(const void* pSty, const char* pStyFileName)
     }
     gStyNames[pSty] = stem;
     gHiresMissing.clear();
+    gHiresPresent.clear();
     gTextureEpoch++;
 }
 
@@ -2890,6 +2949,7 @@ void port_BeginStyleLayout(const void* pCache, const void* pSty, const u8* pTile
         gGameStyleCache = pCache;
     }
     gHiresMissing.clear();
+    gHiresPresent.clear();
 }
 
 void port_AddStyleSprite(const void* pCache, u16 spriteIdx, const u8* pData, u8 width, u8 height, u16 basePhysPal)
@@ -2921,6 +2981,7 @@ void port_ClearStyleLayout(const void* pCache)
         gGameStyleCache = 0;
     }
     gHiresMissing.clear();
+    gHiresPresent.clear();
 }
 
 bool port_HiresTexturesEnabled()
@@ -2950,8 +3011,8 @@ bool port_HasHiresDoor(u16 sprite_idx, u8 delta_bit)
     {
         return false;
     }
-    const u8 rawBit = delta_bit >= 24 ? static_cast<u8>(delta_bit - 17) : delta_bit;
-    if (rawBit < 7 || rawBit > 15)
+    const u8 rawBit = delta_bit >= 22 ? static_cast<u8>(delta_bit - 17) : delta_bit;
+    if (rawBit < 5 || rawBit > 20)
     {
         return false;
     }
