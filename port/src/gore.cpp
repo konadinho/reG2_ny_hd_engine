@@ -784,7 +784,7 @@ void CarHit(Char* pChar, const Fix16_Point& impact)
     SetHit(pW, kByCar, dx, dy, speed < kHardHit ? 0.15f : speed / 0.45f, 0.5f);
 }
 
-void Blast(Ped* pPed, Fix16 dx, Fix16 dy, bool near)
+void Blast(Ped* pPed, Fix16 dx, Fix16 dy, bool close)
 {
     if (Level() < 1 || !pPed || pPed->mInvulnerability > 0)
     {
@@ -794,7 +794,7 @@ void Blast(Ped* pPed, Fix16 dx, Fix16 dy, bool near)
     // One already flying from it: its first push counts.
     if (pW->mHit != kByBlast || Now() - pW->mTime > 1.0)
     {
-        SetHit(pW, kByBlast, dx.ToFloat(), dy.ToFloat(), near ? 1.0f : 0.5f, 0.85f);
+        SetHit(pW, kByBlast, dx.ToFloat(), dy.ToFloat(), close ? 1.0f : 0.5f, 0.85f);
     }
 }
 

@@ -22,7 +22,7 @@ void CarHit(Char* pChar, const Fix16_Point& impact);
 // A bullet hit a ped (Ped, before the damage): the bullet's object model and the way it flew.
 void Shot(Ped* pPed, s32 model, Ang16 way);
 // A blast reached a ped (Explosion), (dx, dy) from it to the ped; near: within its radius.
-void Blast(Ped* pPed, Fix16 dx, Fix16 dy, bool near);
+void Blast(Ped* pPed, Fix16 dx, Fix16 dy, bool close);
 // Ped::Kill, a ped dying now.
 void Death(Ped* pPed);
 // And its pool of blood (with ParticleManager::SpawnBlood).

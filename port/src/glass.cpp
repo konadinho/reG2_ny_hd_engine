@@ -303,11 +303,11 @@ void Hole(Canvas& canvas, f32 x, f32 y, u32 seed, f32 unit)
         {
             const f32 ex = cx + dx + 0.5f - x, ey = cy + dy + 0.5f - y;
             const f32 d = sqrtf(ex * ex + ey * ey);
-            const f32 far = Ragged(seed ^ 0x51u, atan2f(ey, ex) + kTwoPi / 2.0f, 9, unit * 1.6f, unit * 3.1f);
+            const f32 edge = Ragged(seed ^ 0x51u, atan2f(ey, ex) + kTwoPi / 2.0f, 9, unit * 1.6f, unit * 3.1f);
             const f32 speck = Frac(Hash((cx + dx) * 131 + (cy + dy), seed));
-            if (d < far && speck > 0.3f)
+            if (d < edge && speck > 0.3f)
             {
-                canvas.Paint(cx + dx, cy + dy, 196 + 56 * speck, 210 + 45 * speck, 222 + 33 * speck, 0.75f * (1.0f - d / far), 0.45f);
+                canvas.Paint(cx + dx, cy + dy, 196 + 56 * speck, 210 + 45 * speck, 222 + 33 * speck, 0.75f * (1.0f - d / edge), 0.45f);
             }
         }
     }
@@ -600,11 +600,11 @@ void Smash(f32 x, f32 y, u32 seed)
     }
     const View view = CameraView(gViewCamera);
     const f32 dx = x - view.mX, dy = y - view.mY;
-    const f32 near = 1.0f - sqrtf(dx * dx + dy * dy) / 10.0f;
+    const f32 loud = 1.0f - sqrtf(dx * dx + dy * dy) / 10.0f;
     const f32 pan = dx / 8.0f;
-    if (near > 0.0f)
+    if (loud > 0.0f)
     {
-        port_PlayClip("data/hires/fx/glass_smash.wav", 0.35f * (near > 1.0f ? 1.0f : near) * gRegistry.Get_Sound_Setting("SFXVol", 127) / 127.0f,
+        port_PlayClip("data/hires/fx/glass_smash.wav", 0.35f * (loud > 1.0f ? 1.0f : loud) * gRegistry.Get_Sound_Setting("SFXVol", 127) / 127.0f,
                       pan < -0.6f ? -0.6f : (pan > 0.6f ? 0.6f : pan), 0.92f + 0.18f * Frac(seed >> 5));
     }
 }
