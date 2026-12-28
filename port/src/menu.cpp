@@ -96,8 +96,8 @@ struct Item
 };
 
 const s32 kMaxItems = 21;
-const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"NYC1999 LOOK",
-                                           L"NYC1999 EFFECTS", L"STATISTICS",
+const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"Y2K MADNESS LOOK",
+                                           L"Y2K MADNESS EFFECTS", L"STATISTICS",
                                            L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
@@ -1103,7 +1103,7 @@ const f32 kGta2LogoLeft = 147;
 const f32 kGta2LogoTop = 53;
 const f32 kGta2LogoRight = 494;
 const f32 kGta2LogoBottom = 144;
-// The same with the "NYC 1999" lettering NYC1999 ART's picture has under the logo.
+// The same with the "Y2K MADNESS" lettering Y2K MADNESS ART's picture has under the logo.
 const f32 kNycLogoBottom = 170;
 // The statistics' rows, from one's top to the next.
 const f32 kStatStep = 24;

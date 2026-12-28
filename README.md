@@ -1,8 +1,8 @@
-# reG2 NYC 1999 engine
+# reG2 — Y2K Madness engine
 
 A fork of [reG2](https://github.com/reG2-project/reG2), the native port of GTA2 built from the
 [gta2_re](https://github.com/CriminalRETeam/gta2_re) decompilation. It carries the engine changes made for
-**GTA2 NYC 1999**, a mod that gives the game's Downtown district a high-resolution, New York look.
+**GTA2: Y2K Madness**, a mod that gives the game's Downtown district a high-resolution, 1999 New York look.
 
 This repository is **only the engine**. It contains no GTA2 files and none of the mod's art. The default branch is
 `nyc1999`; `main` follows upstream reG2.
@@ -14,7 +14,7 @@ This repository is **only the engine**. It contains no GTA2 files and none of th
 
 ## Screenshots
 
-Downtown with every NYC 1999 setting on. Captured from the game, at 1080p.
+Downtown with every Y2K Madness setting on. Captured from the game, at 1080p.
 
 | | |
 |---|---|
@@ -34,18 +34,18 @@ Downtown with every NYC 1999 setting on. Captured from the game, at 1080p.
 ## What this fork adds
 
 Everything is a setting in the game's registry file (`gta2_registry.ini`), and every one has an entry on two extra
-options pages, **NYC1999 LOOK** and **NYC1999 EFFECTS**, in the title and pause menus. They switch live, during a level
-(NYC1999 ART from the next level). With all of them off the game runs as upstream reG2 does.
+options pages, **Y2K MADNESS LOOK** and **Y2K MADNESS EFFECTS**, in the title and pause menus. They switch live, during a level
+(Y2K MADNESS ART from the next level). With all of them off the game runs as upstream reG2 does.
 
 **On a first start most of them are on**, with the mod's dusk and night tint; an older profile gets the same the first
 time this build opens it. A setting the profile already holds is never changed, and one you switch off stays off. The
 newest ones wait for you: BLOOD SKIDS, SHATTERED GLASS and SUN ON CARS start off, GORE LEVEL at 0 and REFLECTIONS on
-CLASSIC. **NYC1999 LOOK**, the entry at the top of the first page, set to ON gives the mod's whole look (skids and glass
+CLASSIC. **Y2K MADNESS LOOK**, the entry at the top of the first page, set to ON gives the mod's whole look (skids and glass
 on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 
 | Patch | Menu entry | Key |
 |---|---|---|
-| Mod content: maps, styles, text and title art read from `data\nyc1999` over the game's own files | NYC1999 ART | `mod_nyc1999_art` |
+| Mod content: maps, styles, text and title art read from `data\nyc1999` over the game's own files | Y2K MADNESS ART | `mod_nyc1999_art` |
 | Car headlight colours, police light bars and sirens from `car_lights.ini` | CAR LIGHTS | `port_car_lights_ini` |
 | Overcast dusk window and night tint | NYC DUSK | `day_dusk_start`, `day_dusk_end`, `day_night_tint` |
 | Street lamps light the ground below them | LAMP FALLOFF | `gl_lamp_hemisphere` |
@@ -55,7 +55,7 @@ on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 | Paint and glass specular on cars | CAR GLOSS | `gl_sprite_specular` |
 | Car reflections: CLASSIC mirrors the sky by day, FULL the hour's sky, the sun, the walls around the car and the lights at night | REFLECTIONS (OFF, CLASSIC, FULL) | `gl_reflections_mode`, `gl_day_reflections` |
 | The sun's highlight on paint, glass and chrome, not in a building's shade; FULL reflections include it | SUN ON CARS | `gl_sun_glint` |
-| Skinnable minimap bezel | NYC1999 MINIMAP | `port_minimap_custom` |
+| Skinnable minimap bezel | Y2K MADNESS MINIMAP | `port_minimap_custom` |
 | Car name at the bottom of the screen, backdrop behind the mission brief | CAR NAME AT BOTTOM, BRIEF BACKDROP | `hud_carname_bottom`, `hud_brief_backdrop` |
 | In-between frames for walking pedestrians and the player, a slow standing series with an occasional fidget, weapon-specific standing poses and a draw animation | SMOOTH WALKING | `gl_ped_inbetweens` |
 | Sun shadows cast by the block grid, with the season | SUN SHADOWS, SUN STRENGTH, SEASON | `gl_sun_shadows`, `gl_sun_strength`, `gl_sun_day_of_year` |
@@ -87,18 +87,18 @@ The mod's repository has the art, the scripts and the full install guide (Window
    result over the stock reG2 folder, or into `tools\reg2-fork\reG2-windows-x64`.
 3. **Start it** with `GTA2_DIR` set to the game folder, e.g. `$env:GTA2_DIR = "C:\gta_2_nyc_1999\game\reg2-data"`
    and then `reg2.exe`.
-4. Open **NYC1999 LOOK** in OPTIONS and set its first entry to ON for the whole look. Switch single parts on and off
-   there and on **NYC1999 EFFECTS**.
+4. Open **Y2K MADNESS LOOK** in OPTIONS and set its first entry to ON for the whole look. Switch single parts on and off
+   there and on **Y2K MADNESS EFFECTS**.
 
 **Tips**
 
 - The first start may take longer than the next ones.
 - Saves and settings stay in the game folder (`gta2_registry.ini`, `player\`).
 - If it runs slowly, turn off, in this order: SUN SHADOWS, SHADOWS FOLLOW SUN, WINDOW LIGHT, REFLECTIONS.
-  The **NYC1999 LOOK** entry at the top of the first page sets everything at once.
+  The **Y2K MADNESS LOOK** entry at the top of the first page sets everything at once.
 - A greyed entry needs another one: BLOOD SKIDS needs BLOOD EFFECTS and GORE LEVEL needs BLOOD (both on the GAME page),
   WET LOOK needs WET BLOOD, SHATTERED GLASS needs HD TEXTURES, REFLECTIONS and SUN ON CARS need CAR GLOSS.
-- Nothing shows the mod's art? Check NYC1999 ART is on, and that `data\nyc1999` exists in the game folder.
+- Nothing shows the mod's art? Check Y2K MADNESS ART is on, and that `data\nyc1999` exists in the game folder.
 - A pad, mouse and keyboard all work, as in reG2.
 - macOS and Linux: build the engine from source. The mod's data folder is the same.
 
