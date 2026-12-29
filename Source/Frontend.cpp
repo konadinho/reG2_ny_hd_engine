@@ -38,6 +38,7 @@
 // Port: the settings menu in place of GTA2 Manager, the saves list and CHOOSE YOUR STYLE.
 #include "../port/src/options_menu.hpp"
 #include "../port/src/saves.hpp"
+#include "../port/src/settings.hpp"
 #include "../port/src/welcome.hpp"
 #endif
 
@@ -1473,6 +1474,12 @@ void Frontend::DrawCredits()
     u16 credit_idx = mCreditsLineIdx;
     for (Fix16 y = mCreditsYpos; y < 480 && credit_idx < 600; credit_idx++, y += mCredits.mLines[credit_idx].mYGap)
     {
+#if defined(GTA2_PORT)
+        if (PortSettings::NycArt() && y < 170)
+        {
+            continue;
+        }
+#endif
         CreditsLine* pLine = &mCredits.mLines[credit_idx];
         switch (pLine->mStringCategory)
         {
@@ -3373,6 +3380,9 @@ void Frontend::Load_tga(u16 idx)
         FatalError(Gta2Error::InvalidBackgroundImageSize, "C:\\Splitting\\GTA2\\Source\\frontend2.cpp", 6529);
     }
 
+#if defined(GTA2_PORT)
+    port_SetNextImageName(tgaArray[idx].mTgaName);
+#endif
     tgaArray[idx].mImg = pgbh_LoadImage(static_cast<SImage*>(pAlloc));
 
     crt::fclose(hFile);

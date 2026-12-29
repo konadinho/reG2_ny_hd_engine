@@ -1104,6 +1104,7 @@ const f32 kGta2LogoTop = 53;
 const f32 kGta2LogoRight = 494;
 const f32 kGta2LogoBottom = 144;
 // The same with the "Y2K MADNESS" lettering Y2K MADNESS ART's picture has under the logo.
+const f32 kNycLogoTop = 32;
 const f32 kNycLogoBottom = 170;
 // The statistics' rows, from one's top to the next.
 const f32 kStatStep = 24;
@@ -2054,7 +2055,7 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
     }
     if (HidesLogo())
     {
-        Rect(kGta2LogoLeft, kGta2LogoTop, kGta2LogoRight, sNycPicture ? kNycLogoBottom : kGta2LogoBottom, 0);
+        Rect(kGta2LogoLeft, sNycPicture ? kNycLogoTop : kGta2LogoTop, kGta2LogoRight, sNycPicture ? kNycLogoBottom : kGta2LogoBottom, 0);
     }
     for (s32 c = 0; c < layout.mColumns && layout.mControls; c++)
     {

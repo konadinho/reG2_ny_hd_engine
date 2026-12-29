@@ -57,3 +57,6 @@ bool DrawDialog(Frontend* pFrontend);
 // booted at once if RETRY or that LOAD GAME ended the game.
 void AfterGame(Frontend* pFrontend);
 } // namespace PortOptionsMenu
+
+// Next frontend TGA name passed to gbh_LoadImage so HD PNG overrides (data/hires/frontend/<stem>.png) can bind to it.
+void port_SetNextImageName(const char* pName);

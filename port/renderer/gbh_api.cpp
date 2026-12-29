@@ -18,6 +18,8 @@
 #include <unordered_set>
 #include <vector>
 
+extern bool port_ModArtOn();
+
 namespace
 {
 struct SGlobals
@@ -59,6 +61,7 @@ struct TexData
     bool mDirty[2];
     bool mImage; // 16-bit TGA image, already converted to mPixels
     bool mHires; // HD PNG override loaded (UVs scaled to 1/texW, 1/texH)
+    std::string mImagePath; // optional data/hires/frontend/<stem>.png override path
     s32 mPalId;  // physical palette id assigned to this texture (-1 if unknown)
     u32 mEpoch;  // gTextureEpoch of the last conversion
     std::vector<u32> mPixels;
@@ -1281,8 +1284,17 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
         u32 dmgMask = 0;
         if (pData->mImage)
         {
-            pData->mHires = false;
-            gRenderer->UploadTexture(pData->mTex[variant], w, h, &pData->mPixels[0], RMIP_NONE);
+            if (gHiresTextures && port_ModArtOn() && !pData->mImagePath.empty() &&
+                LoadPngRgba(pData->mImagePath.c_str(), &hdPixels, &hdW, &hdH))
+            {
+                pData->mHires = true;
+                gRenderer->UploadTexture(pData->mTex[variant], hdW, hdH, &hdPixels[0], RMIP_OPAQUE);
+            }
+            else
+            {
+                pData->mHires = false;
+                gRenderer->UploadTexture(pData->mTex[variant], w, h, &pData->mPixels[0], RMIP_NONE);
+            }
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 2, 0, 0, 0, RMIP_NONE);
@@ -1977,6 +1989,10 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     if (!pTex && pTexture)
     {
         pTex = Resolve(pTexture, (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque, gDrawSubFrame, &isHires, grow);
+        if (isHires && Data(pTexture) && Data(pTexture)->mImage)
+        {
+            flags &= ~FLAG_NO_FILTER;
+        }
     }
     // Oversize HD sprite: stretch the quad about its centre for this draw only; the game's corners are put back.
     struct RestoreCorners
@@ -3721,6 +3737,35 @@ GBH_EXPORT s32 GTA2_CC gbh_FreeImageTable()
     return 0;
 }
 
+static std::string gNextImagePath;
+
+void port_SetNextImageName(const char* pName)
+{
+    gNextImagePath.clear();
+    if (!pName || !pName[0])
+    {
+        return;
+    }
+    const char* base = pName;
+    for (const char* p = pName; *p; p++)
+    {
+        if (*p == '\\' || *p == '/')
+        {
+            base = p + 1;
+        }
+    }
+    std::string stem(base);
+    const size_t dot = stem.rfind('.');
+    if (dot != std::string::npos)
+    {
+        stem.resize(dot);
+    }
+    if (!stem.empty())
+    {
+        gNextImagePath = "data/hires/frontend/" + stem + ".png";
+    }
+}
+
 // The buffer is a whole TGA file (type 2, 16 bpp X1R5G5B5); the game frees it right after the call.
 GBH_EXPORT s32 GTA2_CC gbh_LoadImage(SImage* pImage)
 {
@@ -3750,6 +3795,8 @@ GBH_EXPORT s32 GTA2_CC gbh_LoadImage(SImage* pImage)
     }
     TexData* pData = Data(pTexture);
     pData->mImage = true;
+    pData->mImagePath = gNextImagePath;
+    gNextImagePath.clear();
     pData->mPixels.resize((size_t)w * h);
     const u16* src = (const u16*)((const u8*)pImage + offsetof(SImage, field_12) + pImage->field_0_id_len);
     const bool topDown = (pImage->field_11_descriptor & 0x20) != 0;
