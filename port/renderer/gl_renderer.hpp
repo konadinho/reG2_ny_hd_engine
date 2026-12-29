@@ -41,6 +41,10 @@ struct RTexture
     s32 mNormalW;
     s32 mNormalH;
     s32 mNormalLevels;
+    GLuint mGroundId; // GROUND PHOTOS (P20): the tile's materials
+    s32 mGroundW;
+    s32 mGroundH;
+    s32 mGroundLevels;
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::vector<u32> mCopy; // the last upload
     RMipmaps mMipmaps;
@@ -110,6 +114,8 @@ class GLRenderer : public IRenderer
     // IRenderer
     RTexture* CreateTexture();
     void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
+    void UploadGroundLayer(s32 layer, s32 count, s32 size, const u32* pRgba);
+    void UploadGroundMap(s32 width, s32 height, const u32* pRgba);
     void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps);
     void UploadSkies(s32 width, s32 height, s32 layers, const u32* pRgba);
     void SetSky(s32 from, s32 to, f32 blend, f32 sunTurn);
@@ -219,7 +225,7 @@ class GLRenderer : public IRenderer
         GLint mScale, mOffset, mUseTex, mSampleShift, mSmooth, mAdditive, mPerPixel, mNumLights, mAmbient, mUnlitAmbient;
         GLint mLightGrid, mAoGrid, mAo, mAoDebug;
         // Y2K Madness: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
-        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mNight, mDayReflections, mSpriteSpecular;
+        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mHasGround, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
         GLint mSkies, mSkyBlend, mHasWalls; // REFLECTIONS (P22)
         GLint mSunGlint, mEnvTurn; // SUN ON CARS (P19)
@@ -253,6 +259,13 @@ class GLRenderer : public IRenderer
     void BinLights(const RLight* pLights, s32 count);
     GLuint mLightCellTex = 0;
     GLuint mLightIndexTex = 0;
+    GLuint mGroundTex = 0; // GROUND PHOTOS (P20): the photos as a 2D array, and the map's materials
+    s32 mGroundCount = 0;
+    s32 mGroundSize = 0;
+    GLuint mGroundMapId = 0;
+    s32 mGroundMapW = 0;
+    s32 mGroundMapH = 0;
+    GLuint mGroundSampler = 0;
     GLuint mDayEnvId = 0;
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;
@@ -345,8 +358,8 @@ class GLRenderer : public IRenderer
         s32 mClip; // in mClips
         // Y2K Madness: the texture's sidecar masks the options use (emissive, gloss, normal), 0 for none; a change of
         // them starts a new draw, as textures that share an array may have different ones.
-        GLuint mSidecar[3];
-        s32 mSidecarLevels[3];
+        GLuint mSidecar[4];
+        s32 mSidecarLevels[4];
         // WET BLOOD (SetWet): the draw's wetness in 32nds (steps of 4) and 64 times (its dryness in 8ths + 1), -1 for none; a change starts a new draw.
         s32 mWet;
         s32 mGlass; // SetGlass

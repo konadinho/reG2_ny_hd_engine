@@ -193,6 +193,120 @@ const char* kSceneFS =
     "uniform highp sampler2DArray uWalls;\n"  // eight directions: the walls' colour and height; eight more: their glow
     "uniform int uHasWalls;\n"
     "uniform int uSpriteSpecular;\n"
+    // GROUND PHOTOS (P20): large photos lie over the map in world space. A tile's ground mask (_g.png) says which material
+    // each of its texels is: 0 to 8 a layer of uGround, 9 road, 10 kerb, 11 white and 12 yellow paint, 13 a shop's
+    // container roof, 255 the tile's own art.
+    // uGroundMap holds the same per 1/16 block for the whole map (r) and the shed roofs' cells of a 4x4 block picture (g; on tiles
+    // of 13 the containers' of layer 10), and what lies on the ground at the shops (b): 1 to 16 a cell of the car park, layer
+    // 11, 17 to 32 one of layer 10.
+    "uniform highp sampler2DArray uGround;\n"
+    "uniform highp sampler2D uGroundMap;\n"
+    "uniform highp sampler2D uGroundMask;\n"
+    "uniform int uHasGround;\n"
+    "float GroundHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
+    "float GroundNoise(vec2 p)\n"
+    "{\n"
+    "    vec2 i = floor(p), f = fract(p);\n"
+    "    f = f * f * (3.0 - 2.0 * f);\n"
+    "    return mix(mix(GroundHash(i), GroundHash(i + vec2(1.0, 0.0)), f.x), mix(GroundHash(i + vec2(0.0, 1.0)), GroundHash(i + vec2(1.0, 1.0)), f.x), f.y) * 2.0 - 1.0;\n"
+    "}\n"
+    "vec2 GroundWarp(vec2 w)\n"
+    "{\n"
+    "    return vec2(GroundNoise(w * 3.5), GroundNoise(w * 3.5 + 71.3)) * 0.10 + vec2(GroundNoise(w * 15.0 + 13.1), GroundNoise(w * 15.0 + 47.7)) * 0.035;\n"
+    "}\n"
+    "ivec3 GroundMapAt(vec2 w)\n"
+    "{\n"
+    "    ivec2 size = textureSize(uGroundMap, 0);\n"
+    "    if (size.x < 2) return ivec3(255, 0, 0);\n"
+    "    vec4 m = texelFetch(uGroundMap, clamp(ivec2(floor(w * float(size.x) / 256.0)), ivec2(0), size - 1), 0);\n"
+    "    return ivec3(m.rgb * 255.0 + 0.5);\n"
+    "}\n"
+    "vec3 GroundPhoto(vec2 w, float layer, vec2 dx, vec2 dy) { return textureGrad(uGround, vec3(w * 0.125, layer), dx * 0.125, dy * 0.125).rgb; }\n"
+    "vec3 GroundCell(int cell, float layer, vec2 w, vec2 dx, vec2 dy)\n"
+    "{\n"
+    "    vec2 at = (vec2(float((cell - 1) & 3), float((cell - 1) >> 2)) + clamp(fract(w), 0.004, 0.996)) * 0.25;\n"
+    "    return textureGrad(uGround, vec3(at, layer), dx * 0.25, dy * 0.25).rgb;\n"
+    "}\n"
+    "vec3 GroundColour(int m, vec2 w, vec2 dx, vec2 dy)\n"
+    "{\n"
+    "    if (m > 1000) return GroundCell(m - 1000, 10.0, w, dx, dy);\n"
+    "    if (m > 500) return m < 517 ? GroundCell(m - 500, 11.0, w, dx, dy) : GroundCell(m - 516, 10.0, w, dx, dy);\n"
+    "    if (m == 5 || m == 8)\n"
+    "    {\n"
+            // The tiles of piers and sheds are the same: the map says where a shed stands.
+    "        int cell = GroundMapAt(w).y;\n"
+    "        if (cell > 0) return GroundCell(cell, 9.0, w, dx, dy);\n"
+    "    }\n"
+    "    if (m < 9)\n"
+    "    {\n"
+    "        vec3 c = GroundPhoto(w, float(m), dx, dy);\n"
+    "        if (m == 3)\n"
+    "        {\n"
+                // Dirt gathers on the pavement where it meets soil.
+    "            float soil = 0.0;\n"
+    "            for (int k = 0; k < 4; k++)\n"
+    "            {\n"
+    "                vec2 o = vec2(k == 0 ? 1.0 : k == 1 ? -1.0 : 0.0, k == 2 ? 1.0 : k == 3 ? -1.0 : 0.0) * 0.09;\n"
+    "                soil += GroundMapAt(w + o).x < 2 ? 0.25 : 0.0;\n"
+    "            }\n"
+    "            c *= 1.0 - 0.28 * min(soil * 2.0, 1.0);\n"
+    "        }\n"
+    "        return c;\n"
+    "    }\n"
+    "    if (m == 10)\n"
+    "    {\n"
+    "        vec2 j = abs(fract(w * 2.0) - 0.5);\n"
+    "        float gap = smoothstep(0.485, 0.5, max(j.x, j.y));\n"
+    "        return GroundPhoto(w, 5.0, dx, dy) * 1.02 * (1.0 - 0.45 * gap);\n"
+    "    }\n"
+    "    vec3 road = GroundPhoto(w, 2.0, dx, dy);\n"
+    "    float grey = dot(road, vec3(1.0 / 3.0));\n"
+    "    vec3 c = mix(vec3(grey), road, 0.8) * 0.9;\n"
+    "    if (m == 9) return c;\n"
+    "    float wear = clamp((grey - 0.30) / 0.09, 0.25, 1.0); // paint rubs off the coarse grain\n"
+    "    vec3 paint = m == 11 ? road * 0.55 + vec3(0.392, 0.380, 0.361) : road * 0.5 + vec3(0.384, 0.282, 0.031);\n"
+    "    return mix(c, paint, wear);\n"
+    "}\n"
+    "int GroundClass(vec2 uv, vec2 w)\n"
+    "{\n"
+    "    ivec2 size = textureSize(uGroundMask, 0);\n"
+    "    int m = int(texelFetch(uGroundMask, clamp(ivec2(floor(uv * vec2(size))), ivec2(0), size - 1), 0).r * 255.0 + 0.5);\n"
+    "    if (m == 13)\n"
+    "    {\n"
+    "        int cell = GroundMapAt(w).y;\n"
+    "        return cell > 0 ? 1000 + cell : 255;\n"
+    "    }\n"
+    "    if (m < 4 || (m > 8 && m < 13))\n"
+    "    {\n"
+    "        int lot = GroundMapAt(w + GroundWarp(w)).z;\n"
+    "        if (lot > 0) return 500 + lot;\n"
+    "    }\n"
+    "    if (m < 4)\n"
+    "    {\n"
+            // Grass, soil, asphalt and pavement meet in a natural line, over the tiles' edges too.
+    "        int n = GroundMapAt(w + GroundWarp(w)).x;\n"
+    "        if (n < 4) m = n;\n"
+    "    }\n"
+    "    return m;\n"
+    "}\n"
+    "vec3 GroundAt(vec3 tile, vec2 uv, vec2 uvDx, vec2 uvDy, vec2 w, vec2 dx, vec2 dy)\n"
+    "{\n"
+    "    int m[4];\n"
+    "    for (int k = 0; k < 4; k++)\n"
+    "    {\n"
+    "        vec2 o = vec2((k & 1) == 0 ? -0.25 : 0.25, k < 2 ? -0.25 : 0.25);\n"
+    "        m[k] = GroundClass(uv + uvDx * o.x + uvDy * o.y, w + dx * o.x + dy * o.y);\n"
+    "    }\n"
+    "    vec3 sum = vec3(0.0);\n"
+    "    vec3 last = m[0] != 255 ? GroundColour(m[0], w, dx, dy) : tile;\n"
+    "    if (m[0] == m[1] && m[0] == m[2] && m[0] == m[3]) return last;\n"
+    "    for (int k = 0; k < 4; k++)\n"
+    "    {\n"
+    "        if (k > 0 && m[k] != m[k - 1]) last = m[k] != 255 ? GroundColour(m[k], w, dx, dy) : tile;\n"
+    "        sum += last;\n"
+    "    }\n"
+    "    return sum * 0.25;\n"
+    "}\n"
     "layout(location = 0) out vec4 oColor;\n"
     "layout(location = 1) out vec4 oBloom;\n"
     "layout(location = 2) out vec4 oShadow;\n"
@@ -469,7 +583,7 @@ const char* kSceneFS =
     "    vec3 worldDy = vec3(0.0);\n"
     // Occlusion's blend reads them, and (Y2K Madness) SunLight's normal and the gloss and normal masks' tangents; vFace is
     // the same over the primitive and the others uniform, so its quads all take this or not.
-    "    if (vFace < 0.5 || uSun > 0.0 || uHasGloss != 0 || uHasNormal != 0)\n"
+    "    if (vFace < 0.5 || uSun > 0.0 || uHasGloss != 0 || uHasNormal != 0 || uHasGround != 0)\n"
     "    {\n"
     "        worldDx = dFdx(vWorld);\n"
     "        worldDy = dFdy(vWorld);\n"
@@ -503,6 +617,9 @@ const char* kSceneFS =
     "    }\n"
     "#else\n"
     "    vec4 t = uUseTex != 0 ? SmoothSample(uv) : vec4(1.0);\n"
+    // Only on what faces up: a tile may be on a wall as well.
+    "    if (uHasGround != 0 && uAdditive == 0 && (vFace > 4.5 || (vFace < 0.5 && abs(normalize(cross(worldDx, worldDy) + vec3(0.0, 0.0, 1e-12)).z) > 0.5)))\n"
+    "        t.rgb = GroundAt(t.rgb, uv, uvDx, uvDy, vWorld.xy, worldDx.xy, worldDy.xy);\n"
     // WET BLOOD (P18b): the highlights painted into the HD art go, or it reads as plastic (more of them stay on fresh
     // blood the higher WET LOOK is), and it dries from the game's red to a dark brown red.
     "    if (uBloodDry >= 0.0)\n"
@@ -839,6 +956,12 @@ const s32 kComposeShadowUnit = 12;
 const s32 kSkyUnit = 13;
 const s32 kWallUnit = 14;
 const s32 kGlassUnit = 15;
+// GROUND PHOTOS (P20). The scene program must stay within 16 units (OpenGL 3.3 and ES 3.0 grant no more). 1 and 4 are
+// free in it: Compose binds its own sampler on 1, the occlusion bake clears 4's. 15 is shared with another sampler2D
+// that no map tile uses (cars' shattered glass).
+const s32 kGroundUnit = 1;
+const s32 kGroundMapUnit = 4;
+const s32 kGroundMaskUnit = 15;
 const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
 const u32 kStateUnlit = 1u << 30;  // no per pixel lighting (RVertex::lit 0): the enhanced program without it
 const u32 kStateNoBeam = 1u << 29; // per pixel lighting without beams in RVertex::lights: the program without them
@@ -1117,6 +1240,7 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         sp.mWetLook = gl.glGetUniformLocation(sp.mId, "uWetLook");
         sp.mHasNormal = gl.glGetUniformLocation(sp.mId, "uHasNormal");
         sp.mHasDayEnv = gl.glGetUniformLocation(sp.mId, "uHasDayEnv");
+        sp.mHasGround = gl.glGetUniformLocation(sp.mId, "uHasGround");
         sp.mNight = gl.glGetUniformLocation(sp.mId, "uNight");
         sp.mDayReflections = gl.glGetUniformLocation(sp.mId, "uDayReflections");
         sp.mSpriteSpecular = gl.glGetUniformLocation(sp.mId, "uSpriteSpecular");
@@ -1160,6 +1284,9 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
             gl.glUniform1i(gl.glGetUniformLocation(prog, "uSkies"), kSkyUnit);
             gl.glUniform1i(gl.glGetUniformLocation(prog, "uWalls"), kWallUnit);
             gl.glUniform1i(gl.glGetUniformLocation(prog, "uGlassTex"), kGlassUnit);
+            gl.glUniform1i(gl.glGetUniformLocation(prog, "uGround"), kGroundUnit);
+            gl.glUniform1i(gl.glGetUniformLocation(prog, "uGroundMap"), kGroundMapUnit);
+            gl.glUniform1i(gl.glGetUniformLocation(prog, "uGroundMask"), kGroundMaskUnit);
         }
         CreateLightGrid();
     }
@@ -1345,6 +1472,13 @@ void GLRenderer::Shutdown()
     gl.glDeleteFramebuffers(2, mBlitFbo);
     gl.glDeleteSamplers(1, &mSamplerMip);
     gl.glDeleteSamplers(1, &mDayEnvSampler);
+    UploadGroundLayer(0, 0, 0, NULL);
+    UploadGroundMap(0, 0, NULL);
+    if (mGroundSampler)
+    {
+        gl.glDeleteSamplers(1, &mGroundSampler);
+        mGroundSampler = 0;
+    }
     gl.glDeleteTextures(1, &mSkyTex);
     gl.glDeleteTextures(1, &mWallTex);
     mSkyTex = mWallTex = 0;
@@ -1728,9 +1862,9 @@ RTexture* GLRenderer::CreateTexture()
     pTex->mHeight = 0;
     pTex->mLevels = 1;
     // Y2K Madness: no sidecar masks yet (RTexture is plain data, so new leaves them undefined).
-    pTex->mEmissiveId = pTex->mGlossId = pTex->mNormalId = 0;
-    pTex->mEmissiveW = pTex->mEmissiveH = pTex->mGlossW = pTex->mGlossH = pTex->mNormalW = pTex->mNormalH = 0;
-    pTex->mEmissiveLevels = pTex->mGlossLevels = pTex->mNormalLevels = 1;
+    pTex->mEmissiveId = pTex->mGlossId = pTex->mNormalId = pTex->mGroundId = 0;
+    pTex->mEmissiveW = pTex->mEmissiveH = pTex->mGlossW = pTex->mGlossH = pTex->mNormalW = pTex->mNormalH = pTex->mGroundW = pTex->mGroundH = 0;
+    pTex->mEmissiveLevels = pTex->mGlossLevels = pTex->mNormalLevels = pTex->mGroundLevels = 1;
 #if defined(GTA2GL_KEEP_TEXTURES)
     pTex->mMipmaps = RMIP_NONE;
     mTextures.insert(pTex);
@@ -2019,16 +2153,16 @@ void GLRenderer::UploadTexture2D(GLuint* pId, s32* pW, s32* pH, s32* pLevels, s3
 
 void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
 {
-    if (!mReady || !pTex || (slot < 0 || slot > 2))
+    if (!mReady || !pTex || (slot < 0 || slot > 3))
     {
         return;
     }
     // A draw waiting for Flush may sample the old mask.
     Flush();
-    GLuint* pId = (slot == 0) ? &pTex->mEmissiveId : (slot == 1) ? &pTex->mGlossId : &pTex->mNormalId;
-    s32* pW = (slot == 0) ? &pTex->mEmissiveW : (slot == 1) ? &pTex->mGlossW : &pTex->mNormalW;
-    s32* pH = (slot == 0) ? &pTex->mEmissiveH : (slot == 1) ? &pTex->mGlossH : &pTex->mNormalH;
-    s32* pLevels = (slot == 0) ? &pTex->mEmissiveLevels : (slot == 1) ? &pTex->mGlossLevels : &pTex->mNormalLevels;
+    GLuint* pId = (slot == 0) ? &pTex->mEmissiveId : (slot == 1) ? &pTex->mGlossId : (slot == 2) ? &pTex->mNormalId : &pTex->mGroundId;
+    s32* pW = (slot == 0) ? &pTex->mEmissiveW : (slot == 1) ? &pTex->mGlossW : (slot == 2) ? &pTex->mNormalW : &pTex->mGroundW;
+    s32* pH = (slot == 0) ? &pTex->mEmissiveH : (slot == 1) ? &pTex->mGlossH : (slot == 2) ? &pTex->mNormalH : &pTex->mGroundH;
+    s32* pLevels = (slot == 0) ? &pTex->mEmissiveLevels : (slot == 1) ? &pTex->mGlossLevels : (slot == 2) ? &pTex->mNormalLevels : &pTex->mGroundLevels;
     if (!pRgba || width <= 0 || height <= 0)
     {
         if (*pId)
@@ -2042,6 +2176,88 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
     }
     UploadTexture2D(pId, pW, pH, pLevels, width, height, pRgba, mipmaps);
     gl.glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+// GROUND PHOTOS (P20): one photo of the array, with its mip levels. The first one of a new size or count makes the array.
+void GLRenderer::UploadGroundLayer(s32 layer, s32 count, s32 size, const u32* pRgba)
+{
+    if (!mReady)
+    {
+        return;
+    }
+    Flush();
+    if (!count || !pRgba || count != mGroundCount || size != mGroundSize)
+    {
+        if (mGroundTex)
+        {
+            gl.glDeleteTextures(1, &mGroundTex);
+            mGroundTex = 0;
+        }
+        mGroundCount = mGroundSize = 0;
+        if (!count || !pRgba)
+        {
+            return;
+        }
+        gl.glGenTextures(1, &mGroundTex);
+        gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
+        s32 levels = 0;
+        for (s32 w = size; w > 0; w /= 2, levels++)
+        {
+            gl.glTexImage3D(GL_TEXTURE_2D_ARRAY, levels, GL_RGBA8, w, w, count, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        }
+        gl.glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
+        mGroundCount = count;
+        mGroundSize = size;
+        if (!mGroundSampler)
+        {
+            gl.glGenSamplers(1, &mGroundSampler);
+            gl.glSamplerParameteri(mGroundSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            gl.glSamplerParameteri(mGroundSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            gl.glSamplerParameteri(mGroundSampler, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            gl.glSamplerParameteri(mGroundSampler, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        }
+    }
+    mUploads++;
+    gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
+    gl.glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, GL_RGBA, GL_UNSIGNED_BYTE, pRgba);
+    mMipBuffer.resize((size_t)size * size / 2 + 2 * size + 8);
+    const u32* pSrc = pRgba;
+    u32* pDst = &mMipBuffer[0];
+    s32 level = 1;
+    for (s32 w = size; w > 1; w /= 2, level++)
+    {
+        const s32 d = w / 2;
+        Downsample(pSrc, w, w, pDst, d, d, false);
+        gl.glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, layer, d, d, 1, GL_RGBA, GL_UNSIGNED_BYTE, pDst);
+        pSrc = pDst;
+        pDst += (size_t)d * d;
+    }
+    gl.glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    mStateValid = false;
+}
+
+// The map's materials, or one texel (size 1: no map, the masks alone) with NULL pixels.
+void GLRenderer::UploadGroundMap(s32 width, s32 height, const u32* pRgba)
+{
+    if (!mReady)
+    {
+        return;
+    }
+    Flush();
+    if (width <= 0 && mGroundMapId)
+    {
+        gl.glDeleteTextures(1, &mGroundMapId);
+        mGroundMapId = 0;
+        mGroundMapW = mGroundMapH = 0;
+    }
+    if (width > 0)
+    {
+        static const u32 kNone = 0xFF0000FFu;
+        s32 levels = 1;
+        UploadTexture2D(&mGroundMapId, &mGroundMapW, &mGroundMapH, &levels, pRgba ? width : 1, pRgba ? height : 1, pRgba ? pRgba : &kNone, RMIP_NONE);
+        gl.glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    mStateValid = false;
 }
 
 // Where along a panorama's width its sky (the upper half) is brightest, over a window of 20 degrees; 0 to 1.
@@ -2231,10 +2447,14 @@ void GLRenderer::FreeTexture(RTexture* pTex)
     {
         ReleaseTexture(pTex);
     }
-    if (mReady && (pTex->mEmissiveId || pTex->mGlossId || pTex->mNormalId))
+    if (mReady && (pTex->mEmissiveId || pTex->mGlossId || pTex->mNormalId || pTex->mGroundId))
     {
         // A draw waiting for Flush may sample them.
         Flush();
+    }
+    if (mReady && pTex->mGroundId)
+    {
+        gl.glDeleteTextures(1, &pTex->mGroundId);
     }
     if (mReady && pTex->mEmissiveId)
     {
@@ -2484,6 +2704,7 @@ void GLRenderer::SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth
         gl.glGenFramebuffers(1, &mAoFbo);
     }
     gl.glActiveTexture(GL_TEXTURE0 + kOcclusionUnit);
+    gl.glBindSampler(kOcclusionUnit, 0); // GROUND PHOTOS (P20) leave their nearest one here
     gl.glBindTexture(GL_TEXTURE_3D, mOccTex);
     gl.glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, width, height, depth, 0, GL_RED, GL_UNSIGNED_BYTE, pCells);
     SetVolumeParameters(gl);
@@ -2774,14 +2995,14 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
         mClips.push_back(clip);
         mBatchClip = (s32)mClips.size() - 1;
     }
-    GLuint sidecars[3];
-    s32 sidecarLevels[3];
+    GLuint sidecars[4];
+    s32 sidecarLevels[4];
     Sidecars(pTex, sidecars, sidecarLevels);
     if (mDraws.empty() || id != mBatchTex || state != mBatchState || mDraws.back().mClip != mBatchClip ||
         memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet || mDraws.back().mGlass != mGlass)
     {
         const BatchDraw draw = {(s32)mBatch.size(), 0, id, pTex ? pTex->mLevels : 1, state, mBatchClip,
-                                {sidecars[0], sidecars[1], sidecars[2]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2]}, mWet, mGlass};
+                                {sidecars[0], sidecars[1], sidecars[2], sidecars[3]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2], sidecarLevels[3]}, mWet, mGlass};
         mDraws.push_back(draw);
         mBatchTex = id;
         mBatchState = state;
@@ -2799,7 +3020,7 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
         {
             pTri[0].rhw = pTri[1].rhw = pTri[2].rhw = 1.0f;
         }
-        const f32 face = pTri[0].ao > 0.0f ? AxisFace(pTri) : 0.0f;
+        const f32 face = pTri[0].ao > 0.0f || sidecars[3] ? AxisFace(pTri) : 0.0f;
         for (int c = 0; c < 3; c++)
         {
             pTri[c].layer = layer;
@@ -2820,6 +3041,8 @@ void GLRenderer::Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) cons
     pIds[0] = pTex && mOptions.mEmissive ? pTex->mEmissiveId : 0;
     pIds[1] = pTex && (mOptions.mSpriteSpecular || mOptions.Normals()) ? pTex->mGlossId : 0;
     pIds[2] = pTex && mOptions.Normals() ? pTex->mNormalId : 0;
+    pIds[3] = pTex && mGroundTex && mGroundMapId ? pTex->mGroundId : 0;
+    pLevels[3] = 1;
     pLevels[0] = pIds[0] ? pTex->mEmissiveLevels : 1;
     pLevels[1] = pIds[1] ? pTex->mGlossLevels : 1;
     pLevels[2] = pIds[2] ? pTex->mNormalLevels : 1;
@@ -2866,7 +3089,7 @@ void GLRenderer::Flush()
         ResetBatch();
         return;
     }
-    const bool enhanced = mProgram && (mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive ||
+    const bool enhanced = mProgram && (mGroundTex || mOptions.mBloom > 0.0f || mOptions.mPerPixelLighting || mTargetsShadows || mAoStrength > 0.0f || mOptions.mEmissive ||
                                        mOptions.mSpriteSpecular || mOptions.Normals() || (mSunVolume && mSunShare > 0.0f) || mHasGlass);
     const int scene = enhanced ? kSceneEnhanced : kSceneFaithful;
     if (scene != mActiveScene)
@@ -2912,7 +3135,7 @@ void GLRenderer::Flush()
             // mask; the shader's uHas* say which.
             SceneProgram& sp = mScene[program];
             const GLuint envId = d.mSidecar[2] ? mDayEnvId : 0;
-            const int bits = (d.mSidecar[0] ? 1 : 0) | (d.mSidecar[1] ? 2 : 0) | (d.mSidecar[2] ? 4 : 0) | (envId ? 8 : 0);
+            const int bits = (d.mSidecar[0] ? 1 : 0) | (d.mSidecar[1] ? 2 : 0) | (d.mSidecar[2] ? 4 : 0) | (envId ? 8 : 0) | (d.mSidecar[3] ? 16 : 0);
             if (bits != sp.mSidecarsSet)
             {
                 sp.mSidecarsSet = bits;
@@ -2920,6 +3143,7 @@ void GLRenderer::Flush()
                 gl.glUniform1i(sp.mHasGloss, bits & 2 ? 1 : 0);
                 gl.glUniform1i(sp.mHasNormal, bits & 4 ? 1 : 0);
                 gl.glUniform1i(sp.mHasDayEnv, bits & 8 ? 1 : 0);
+                gl.glUniform1i(sp.mHasGround, bits & 16 ? 1 : 0);
             }
             if (d.mWet != sp.mWetSet)
             {
@@ -2950,6 +3174,18 @@ void GLRenderer::Flush()
                                          (state & (RS_FILTER_LINEAR | RS_PIXEL_EXACT)) == RS_FILTER_LINEAR;
                     gl.glBindSampler(kSidecarUnits[k], sideMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
                 }
+            }
+            if (d.mSidecar[3])
+            {
+                gl.glActiveTexture(GL_TEXTURE0 + kGroundUnit);
+                gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
+                gl.glBindSampler(kGroundUnit, mGroundSampler);
+                gl.glActiveTexture(GL_TEXTURE0 + kGroundMapUnit);
+                gl.glBindTexture(GL_TEXTURE_2D, mGroundMapId);
+                gl.glBindSampler(kGroundMapUnit, mSamplerNearest);
+                gl.glActiveTexture(GL_TEXTURE0 + kGroundMaskUnit);
+                gl.glBindTexture(GL_TEXTURE_2D, d.mSidecar[3]);
+                gl.glBindSampler(kGroundMaskUnit, mSamplerNearest);
             }
             if (envId)
             {

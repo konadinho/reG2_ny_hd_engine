@@ -101,6 +101,10 @@ class IRenderer
     virtual RTexture* CreateTexture() = 0;
     virtual void UploadTexture(RTexture* pTex, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps) = 0;
     virtual void UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps) = 0;
+    // GROUND PHOTOS (P20): layer of count square photos, each size texels wide (NULL pixels with count 0 drop them), and
+    // the map's materials (_g sidecars are UploadSidecar slot 3).
+    virtual void UploadGroundLayer(s32 layer, s32 count, s32 size, const u32* pRgba) { (void)layer, (void)count, (void)size, (void)pRgba; }
+    virtual void UploadGroundMap(s32 width, s32 height, const u32* pRgba) { (void)width, (void)height, (void)pRgba; }
     virtual void UploadEnvMap(s32 width, s32 height, const u32* pRgba) { (void)width; (void)height; (void)pRgba; }
     virtual void FreeTexture(RTexture* pTex) = 0;
 

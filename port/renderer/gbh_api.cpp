@@ -1250,6 +1250,79 @@ static void HiresGrow(STexture* pTexture, s32 hdW, s32 hdH, f32* pGrow)
 // of the standing series (id 100 + k).
 static std::map<std::pair<u16, s32>, TexData*> gAltData;
 
+// GROUND PHOTOS (P20): data/hires/<style>/ground holds the photos, <layer>.png from 0, a map_<hash>.png per map of the
+// style, and next to the tiles a tile_NNNN_g.png each. All of it is optional: without it nothing changes.
+static std::string gGroundStyle; // the style whose photos the renderer has
+static u32 gGroundMapHash;       // the loaded map's lids (port_SetGroundMapHash)
+static bool gGroundMapDirty = true;
+const s32 kGroundLayers = 12;
+
+static bool GroundEnabled()
+{
+    static const char* pEnv = getenv("GTA2_GROUND");
+    return !gPreviousGround && !(pEnv && !atoi(pEnv));
+}
+
+static void DropGround()
+{
+    if (!gGroundStyle.empty() && gRenderer)
+    {
+        gRenderer->UploadGroundLayer(0, 0, 0, NULL);
+        gRenderer->UploadGroundMap(0, 0, NULL);
+    }
+    gGroundStyle.clear();
+    gGroundMapDirty = true;
+}
+
+static bool EnsureGround(const std::string& style)
+{
+    if (gGroundStyle != style)
+    {
+        DropGround();
+        std::vector<u32> px;
+        for (s32 i = 0; i < kGroundLayers; i++)
+        {
+            s32 w = 0, h = 0;
+            static s32 sSize;
+            const std::string path = "data/hires/" + style + "/ground/" + std::to_string(i) + ".png";
+            if (!LoadPngRgba(path.c_str(), &px, &w, &h) || w != h || (w & (w - 1)) || (i && w != sSize))
+            {
+                gRenderer->UploadGroundLayer(0, 0, 0, NULL);
+                return false;
+            }
+            sSize = w;
+            gRenderer->UploadGroundLayer(i, kGroundLayers, w, &px[0]);
+        }
+        gGroundStyle = style;
+        gGroundMapDirty = true;
+    }
+    if (gGroundMapDirty)
+    {
+        gGroundMapDirty = false;
+        char name[32];
+        snprintf(name, sizeof(name), "/ground/map_%08x.png", gGroundMapHash);
+        std::vector<u32> px;
+        s32 w = 0, h = 0;
+        const bool has = LoadPngRgba(("data/hires/" + style + name).c_str(), &px, &w, &h) && w == h;
+        gRenderer->UploadGroundMap(has ? w : 1, has ? h : 1, has ? &px[0] : NULL);
+    }
+    return true;
+}
+
+static void LoadGroundMask(RTexture* pTex, const std::string& stem)
+{
+    std::vector<u32> px;
+    s32 w = 0, h = 0;
+    const size_t slash = stem.rfind('/');
+    if (slash != std::string::npos && stem.compare(slash, 6, "/tile_") == 0 && GroundEnabled() &&
+        LoadPngRgba((stem + "_g.png").c_str(), &px, &w, &h) && EnsureGround(stem.substr(11, slash - 11)))
+    {
+        gRenderer->UploadSidecar(pTex, 3, w, h, &px[0], RMIP_NONE);
+        return;
+    }
+    gRenderer->UploadSidecar(pTex, 3, 0, 0, 0, RMIP_NONE);
+}
+
 struct AltScope
 {
     void Set(const char* pSuffix, s32 shift)
@@ -1412,6 +1485,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
                 gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 0, 0, 0, 0, RMIP_NONE);
                 gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 1, 0, 0, 0, RMIP_NONE);
                 gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 2, 0, 0, 0, RMIP_NONE);
+                gRenderer->UploadSidecar(pData->mSubTex[variant][sIdx], 3, 0, 0, 0, RMIP_NONE);
             }
             else
             {
@@ -1463,6 +1537,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 2, 0, 0, 0, RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 3, 0, 0, 0, RMIP_NONE);
         }
         else if (TryLoadHires(pTexture, pData, hdPixels, &hdW, &hdH, &sidecarStem, &dmgMask))
         {
@@ -1470,6 +1545,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             HiresGrow(pTexture, hdW, hdH, pData->mGrow[variant][0]);
             const RMipmaps mip = variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE;
             gRenderer->UploadTexture(pData->mTex[variant], hdW, hdH, &hdPixels[0], mip);
+            LoadGroundMask(pData->mTex[variant], sidecarStem);
             bool hasEm = false;
             if (gEmissive && !sidecarStem.empty())
             {
@@ -1576,6 +1652,7 @@ RTexture* Resolve(STexture* pTexture, int variant, s32 subFrame = 0, bool* pIsHi
             gRenderer->UploadSidecar(pData->mTex[variant], 0, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 1, 0, 0, 0, RMIP_NONE);
             gRenderer->UploadSidecar(pData->mTex[variant], 2, 0, 0, 0, RMIP_NONE);
+            gRenderer->UploadSidecar(pData->mTex[variant], 3, 0, 0, 0, RMIP_NONE);
             const u32* pal = ((const PalEntry*)pTexture->field_18_pPaltData)->mRgba[variant];
             const s32 slot = SlotSize(w, h);
             gConvertBuffer.assign((size_t)slot * slot, 0);
@@ -2267,6 +2344,8 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
                         !(flags & FLAG_INTERNAL_BLIT) && pVerts != gpScreenVerts;
     // SUN ON CARS turns the normal maps to the world by these positions.
     const bool placed = gSunGlint > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[1]) && !(flags & FLAG_INTERNAL_BLIT);
+    // GROUND PHOTOS (P20): the map's tiles need their world positions with every effect off too.
+    const bool ground = pVerts == gpGameVerts[0] && !gGroundStyle.empty();
     f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     u32 unlit[4];
     const u32 numNear = lit || shadowLit ? NearLights(pVerts + 4, count) : 0;
@@ -2381,7 +2460,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
             rv[i].shade = 0.0f;
             rv[i].lit = 0.0f;
         }
-        if (perPixel || occluded || sunlit || placed)
+        if (perPixel || occluded || sunlit || placed || ground)
         {
             rv[i].wx = pVerts[i + 4].x;
             rv[i].wy = pVerts[i + 4].y;
@@ -2902,6 +2981,7 @@ void port_SetHiresGroundSet(bool previous)
     if (gPreviousGround != previous)
     {
         gPreviousGround = previous;
+        DropGround();
         gTextureEpoch++;
     }
 }
@@ -3348,6 +3428,21 @@ void port_SetWalls(const u8* pRgba, s32 size, s32 layers)
     if (gRenderer)
     {
         gRenderer->SetWalls(pRgba, size, layers);
+    }
+}
+
+// The loaded map (port/src/ambient_occlusion.cpp): FNV-1a over its topmost lids' tiles, row by row.
+void port_SetGroundMapHash(u32 hash)
+{
+    if (hash != gGroundMapHash)
+    {
+        gGroundMapHash = hash;
+        gGroundMapDirty = true;
+        if (!gGroundStyle.empty() && gRenderer)
+        {
+            const std::string style = gGroundStyle;
+            EnsureGround(style);
+        }
     }
 }
 

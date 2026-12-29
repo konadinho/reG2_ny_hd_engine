@@ -13,6 +13,7 @@ void port_SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 s
 void port_SetSunVolume(const u8* pCells, s32 width, s32 height, s32 depth);
 void port_SetGameVerts(const void* pTileVerts, const void* pSpriteVerts, const void* pScreenVerts);
 const void* port_ScreenQuadVerts();
+void port_SetGroundMapHash(u32 hash);
 #endif
 EXTERN_GLOBAL_ARRAY(Vert, gTileVerts, 8);
 EXTERN_GLOBAL_ARRAY(Vert, gSpriteVerts, 8);
@@ -106,8 +107,41 @@ void ClassifyRow(s32 y, u8 (*pRows)[kSize])
 }
 } // namespace
 
+#if defined(GTA2_PORT_SDL)
+// GROUND PHOTOS (P20): which map this is, for its data/hires/<style>/ground/map_<hash>.png.
+void UpdateGroundMap()
+{
+    static const void* spSeen;
+    if (!gMap_0x370 || !gMap_0x370->mpDmap || !gMap_0x370->mpDmap->mBlock || spSeen == gMap_0x370->mpDmap->mBlock)
+    {
+        return;
+    }
+    spSeen = gMap_0x370->mpDmap->mBlock;
+    u32 hash = 2166136261u;
+    for (s32 y = 0; y < kSize; y++)
+    {
+        for (s32 x = 0; x < kSize; x++)
+        {
+            u32 tile = 0;
+            for (s32 z = kLevels - 1; z >= 0 && !tile; z--)
+            {
+                const gmp_block_info* pBlock = gMap_0x370->GetBlockOrNull(static_cast<u8>(x), static_cast<u8>(y), static_cast<u8>(z));
+                tile = pBlock ? pBlock->mLid & block_face::tile_idx_mask : 0;
+            }
+            hash = (hash ^ (tile & 255)) * 16777619u;
+            hash = (hash ^ (tile >> 8)) * 16777619u;
+        }
+    }
+    port_SetGameVerts(gTileVerts, gSpriteVerts, port_ScreenQuadVerts());
+    port_SetGroundMapHash(hash);
+}
+#endif
+
 void Update()
 {
+#if defined(GTA2_PORT_SDL)
+    UpdateGroundMap();
+#endif
     // SUN SHADOWS walk the same volume: it is kept while either is on.
     const bool ao = PortSettings::AmbientOcclusion();
     const bool sun = PortSettings::SunShadows();
