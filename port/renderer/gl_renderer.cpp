@@ -1533,6 +1533,10 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
             gl.glGetIntegerv(kMaxTextureMaxAnisotropy, &maxAnisotropy);
             mMaxAnisotropy = (f32)(maxAnisotropy < 16 ? maxAnisotropy : 16);
         }
+        if (pName && !strcmp(pName, "GL_EXT_texture_compression_s3tc"))
+        {
+            mGroundS3tc = true;
+        }
     }
     // OpenGL ES 3.0 and OpenGL 4.3 have it; GLX hands out an address for any name.
     GLint major = 0;
@@ -1544,6 +1548,11 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
     if (es || major * 10 + minor >= 43)
     {
         mInvalidateFramebuffer = reinterpret_cast<PFNINVALIDATEFRAMEBUFFER>(loader("glInvalidateFramebuffer"));
+    }
+    if (es)
+    {
+        // Runtime driver compression from uncompressed RGBA is desktop-GL only; ES/ANGLE stays RGBA8.
+        mGroundS3tc = false;
     }
     if (major * 10 + minor >= (es ? 32 : 43))
     {
@@ -2436,10 +2445,31 @@ void GLRenderer::UploadGroundLayer(s32 layer, s32 count, s32 size, const u32* pR
         }
         gl.glGenTextures(1, &mGroundTex);
         gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
+        static const char* sBc1Env = getenv("GTA2_GROUND_BC1");
+        const bool wantBc1 = mGroundS3tc && !(sBc1Env && !atoi(sBc1Env));
+        GLenum internalFmt = wantBc1 ? GL_COMPRESSED_RGB_S3TC_DXT1_EXT : GL_RGBA8;
         s32 levels = 0;
         for (s32 w = size; w > 0; w /= 2, levels++)
         {
-            gl.glTexImage3D(GL_TEXTURE_2D_ARRAY, levels, GL_RGBA8, w, w, count, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        }
+        if (wantBc1)
+        {
+            while (gl.glGetError() != GL_NO_ERROR) {}
+            for (s32 l = 0, w = size; w > 0; w /= 2, l++)
+            {
+                gl.glTexImage3D(GL_TEXTURE_2D_ARRAY, l, internalFmt, w, w, count, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            }
+            if (gl.glGetError() != GL_NO_ERROR)
+            {
+                internalFmt = GL_RGBA8;
+            }
+        }
+        if (internalFmt == GL_RGBA8)
+        {
+            for (s32 l = 0, w = size; w > 0; w /= 2, l++)
+            {
+                gl.glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, w, w, count, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            }
         }
         gl.glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, levels - 1);
         mGroundCount = count;

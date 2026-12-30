@@ -280,6 +280,7 @@ class GLRenderer : public IRenderer
     s32 mGroundMapW = 0;
     s32 mGroundMapH = 0;
     GLuint mGroundSampler = 0;
+    bool mGroundS3tc = false;
     bool mGroundPhotoBound = false;
     bool mGroundMapBound = false;
     struct GroundBlock
