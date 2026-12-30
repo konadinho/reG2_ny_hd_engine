@@ -208,8 +208,8 @@ class GLRenderer : public IRenderer
     s32 mMaxSamples;
 
     // Scene programs: the faithful one, then the enhanced one (bloom output, per pixel lighting) and its variants for
-    // soft shadows (RS_SHADOW), primitives without per pixel lighting and those no beam reaches; each variant is kSceneFS
-    // with a define, so that it pays only for its own registers.
+    // soft shadows (RS_SHADOW), primitives without per pixel lighting, those no beam reaches, and pure ground-photo tiles
+    // (SCENE_GROUND + SCENE_GROUND_ONLY: no car/sprite FX, ground code stripped from non-ground programs).
     enum SceneIndex
     {
         kSceneFaithful,
@@ -217,6 +217,9 @@ class GLRenderer : public IRenderer
         kSceneShadow,
         kSceneUnlit,
         kSceneNoBeam,
+        kSceneEnhancedGround,
+        kSceneUnlitGround,
+        kSceneNoBeamGround,
         kSceneCount
     };
     struct SceneProgram
@@ -266,6 +269,7 @@ class GLRenderer : public IRenderer
     s32 mGroundMapW = 0;
     s32 mGroundMapH = 0;
     GLuint mGroundSampler = 0;
+    bool mGroundBound = false;
     GLuint mDayEnvId = 0;
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;

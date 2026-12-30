@@ -136,8 +136,10 @@ const char* kSceneFS =
     "uniform int uPerPixel;\n"
     "uniform vec3 uAmbient;\n"
     "vec3 gHaze;\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "vec3 gGloss;\n"
     "vec3 gSpec;\n"
+    "#endif\n"
     "uniform float uUnlitAmbient;\n"
     "layout(std140) uniform Lights\n"
     "{\n"
@@ -170,6 +172,7 @@ const char* kSceneFS =
     "uniform vec4 uSunGrid;\n"  // the map's size, the top of its highest block
     "uniform vec3 uSunShade;\n" // the ambient light's factor in full shade
     "uniform int uSunDebug;\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "uniform float uSunGlint;\n" // SUN ON CARS: the daylight, 0 off
     "uniform float uEnvTurn;\n"  // what turns the sky's brightest part to the sun, in turns
     "uniform sampler2D uEmissive;\n"
@@ -193,6 +196,8 @@ const char* kSceneFS =
     "uniform highp sampler2DArray uWalls;\n"  // eight directions: the walls' colour and height; eight more: their glow
     "uniform int uHasWalls;\n"
     "uniform int uSpriteSpecular;\n"
+    "#endif\n"
+    "#ifdef SCENE_GROUND\n"
     // GROUND PHOTOS (P20): large photos lie over the map in world space. A tile's ground mask (_g.png) says which material
     // each of its texels is: 0 to 8 a layer of uGround, 9 road, 10 kerb, 11 white and 12 yellow paint, 13 a shop's
     // container roof, 255 the tile's own art.
@@ -202,7 +207,6 @@ const char* kSceneFS =
     "uniform highp sampler2DArray uGround;\n"
     "uniform highp sampler2D uGroundMap;\n"
     "uniform highp sampler2D uGroundMask;\n"
-    "uniform int uHasGround;\n"
     "float GroundHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
     "float GroundNoise(vec2 p)\n"
     "{\n"
@@ -326,6 +330,7 @@ const char* kSceneFS =
     "    }\n"
     "    return sum * 0.25;\n"
     "}\n"
+    "#endif\n"
     "layout(location = 0) out vec4 oColor;\n"
     "layout(location = 1) out vec4 oBloom;\n"
     "layout(location = 2) out vec4 oShadow;\n"
@@ -337,8 +342,10 @@ const char* kSceneFS =
     // The light i at vWorld, as LightVertex in gbh_api.cpp: a beam's into spots (and a little into gHaze), the others'
     // into acc. smoke 1: a particle (FLAG_TINTED in gbh_api.cpp), above the lights' ceilings. With SPRITE SPECULAR (P6)
     // the light's highlight on a glossy texel (normal gLightN) adds to gSpec.
+    "#ifndef SCENE_GROUND_ONLY\n"
     "vec3 gLightN;\n"
     "vec3 gSheen;\n"
+    "#endif\n"
     "void AddLight(int i, float smoke, inout vec3 acc, inout vec3 spots)\n"
     "{\n"
     "    vec3 d = vWorld - uLightPos[i].xyz;\n"
@@ -370,6 +377,7 @@ const char* kSceneFS =
     "        else\n"
     "#endif\n"
     "        if (att > 0.0) { acc += uLightCol[i].rgb * att * below; w_l = att * below; }\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "        if (uSpriteSpecular != 0 && uHasGloss != 0 && gGloss.r > 0.01 && w_l > 0.0)\n"
     "        {\n"
     "            float len2 = max(dot(d, d), 1e-4);\n"
@@ -382,6 +390,7 @@ const char* kSceneFS =
     "            if (uDayReflections == 2) gSheen += uLightCol[i].rgb * (w_l * ndh * ndh * ndh * gGloss.r);\n"
     "            gSpec += uLightCol[i].rgb * (spec * (uWet >= 0.0 ? w_l : (0.30 + 0.95 * w_l) * gGloss.r * 1.15));\n"
     "        }\n"
+    "#endif\n"
     "    }\n"
     "}\n"
     "vec3 LightSum(float smoke, vec3 N)\n"
@@ -389,9 +398,11 @@ const char* kSceneFS =
     "    vec3 acc = vec3(0.0);\n"
     "    vec3 spots = vec3(0.0);\n"
     "    gHaze = vec3(0.0);\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "    gSpec = vec3(0.0);\n"
     "    gSheen = vec3(0.0);\n"
     "    gLightN = N;\n"
+    "#endif\n"
     // The primitive's own list (RVertex::lights): the grid's lights that can reach it, in the same order.
     "    if (vLights.x != 0xFFFFFFFFu)\n"
     "    {\n"
@@ -401,7 +412,9 @@ const char* kSceneFS =
     "            if (b == 0u) break;\n"
     "            AddLight(int(b) - 1, smoke, acc, spots);\n"
     "        }\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "        gSpec = min(gSpec, vec3(0.95));\n"
+    "#endif\n"
     "        return acc + min(spots, vec3(0.6));\n"
     "    }\n"
     "    ivec2 cell = ivec2(floor((vWorld.xy - uLightGrid.xy) * uLightGrid.zw));\n"
@@ -411,7 +424,9 @@ const char* kSceneFS =
     "    {\n"
     "        AddLight(int(texelFetch(uLightIndex, ivec2(int(k % uint(LIGHT_INDEX_WIDTH)), int(k / uint(LIGHT_INDEX_WIDTH))), 0).r), smoke, acc, spots);\n"
     "    }\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "    gSpec = min(gSpec, vec3(0.95));\n"
+    "#endif\n"
     "    return acc + min(spots, vec3(0.6));\n" // kSpotCap in gbh_api.cpp
     "}\n"
     // The texture's alpha averaged over a square of that radius in texels; outside the texture is transparent.
@@ -478,6 +493,7 @@ const char* kSceneFS =
     "    }\n"
     "    return 1.0 - uAo * occ;\n"
     "}\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     // Y2K Madness: the sun's colour, #FFC890 at its lowest (12 degrees), #FFF4E0 at noon.
     "vec3 SunColour()\n"
     "{\n"
@@ -555,6 +571,7 @@ const char* kSceneFS =
     "    if (uNight > 0.001) seen += mix(textureLod(uWalls, vec3(uv, a + 8.0), 0.0), textureLod(uWalls, vec3(uv, b + 8.0), 0.0), f).rgb * (uNight * 2.0);\n"
     "    return mix(sky, min(seen, vec3(1.0)), hit);\n"
     "}\n"
+    "#endif\n"
     // SUN SHADOWS: how much of the sun reaches the pixel, 1 in the sun, 0 in shade. The ray from just off the surface
     // toward the sun is walked column by column over the map (an exact grid walk, so no column is stepped over). Each
     // column holds its highest run of solid blocks (uSunSpans: its bottom, its top and its solidity, from SetSunVolume);
@@ -602,7 +619,11 @@ const char* kSceneFS =
     "    vec3 worldDy = vec3(0.0);\n"
     // Occlusion's blend reads them, and (Y2K Madness) SunLight's normal and the gloss and normal masks' tangents; vFace is
     // the same over the primitive and the others uniform, so its quads all take this or not.
-    "    if (vFace < 0.5 || uSun > 0.0 || uHasGloss != 0 || uHasNormal != 0 || uHasGround != 0)\n"
+    "#ifdef SCENE_GROUND_ONLY\n"
+    "    if (vFace < 0.5 || vFace > 4.5 || uSun > 0.0)\n"
+    "#else\n"
+    "    if (vFace < 0.5 || uSun > 0.0 || uHasGloss != 0 || uHasNormal != 0)\n"
+    "#endif\n"
     "    {\n"
     "        worldDx = dFdx(vWorld);\n"
     "        worldDy = dFdy(vWorld);\n"
@@ -610,9 +631,11 @@ const char* kSceneFS =
     "    vec2 uvDx = dFdx(vUV);\n"
     "    vec2 uvDy = dFdy(vUV);\n"
     "    vec2 uv = vUV - (uvDx + uvDy) * uSampleShift;\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "    gGloss = vec3(0.0);\n"
     "    gSpec = vec3(0.0);\n"
     "    gSheen = vec3(0.0);\n"
+    "#endif\n"
     "#ifdef SCENE_SHADOW\n"
     "    {\n"
     // A shadow takes away the ambient light and half of the lights' (as in gbh_api.cpp).
@@ -637,8 +660,11 @@ const char* kSceneFS =
     "#else\n"
     "    vec4 t = uUseTex != 0 ? SmoothSample(uv) : vec4(1.0);\n"
     // Only on what faces up: a tile may be on a wall as well.
-    "    if (uHasGround != 0 && uAdditive == 0 && (vFace > 4.5 || (vFace < 0.5 && abs(normalize(cross(worldDx, worldDy) + vec3(0.0, 0.0, 1e-12)).z) > 0.5)))\n"
+    "#ifdef SCENE_GROUND\n"
+    "    if (uAdditive == 0 && (vFace > 4.5 || (vFace < 0.5 && abs(normalize(cross(worldDx, worldDy) + vec3(0.0, 0.0, 1e-12)).z) > 0.5)))\n"
     "        t.rgb = GroundAt(t.rgb, uv, uvDx, uvDy, vWorld.xy, worldDx.xy, worldDy.xy);\n"
+    "#endif\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     // WET BLOOD (P18b): the highlights painted into the HD art go, or it reads as plastic (more of them stay on fresh
     // blood the higher WET LOOK is), and it dries from the game's red to a dark brown red.
     "    if (uBloodDry >= 0.0)\n"
@@ -674,6 +700,9 @@ const char* kSceneFS =
     "        t.rgb = mix(t.rgb, g.rgb, g.a);\n"
     "        gGloss.r *= glassKeep;\n"
     "    }\n"
+    "#else\n"
+    "    vec3 gNorm = vec3(0.0, 0.0, 1.0);\n"
+    "#endif\n"
     "    vec4 c = vCol;\n"
     // A tinted particle is alpha blended: where its texture is transparent it changes no target.
     "    if (vLit > 1.5 && t.a == 0.0) discard;\n"
@@ -699,6 +728,7 @@ const char* kSceneFS =
     // GTA2_SUN_DEBUG=1: the sun reaching each pixel in grey; 2: the world position (x, y in blocks, z in eighths).
     "    if (uSunDebug != 0 && uSunDebug < 3 && uSun > 0.0 && vAo > 0.0) oColor.rgb = (uSunDebug == 1 ? vec3(SunLight(worldDx, worldDy, 0.0)) : vec3(fract(vWorld.xy), vWorld.z / 8.0)) * t.a;\n"
     "    if (PIXEL_LIT) oColor.rgb += min(gHaze, vec3(0.3)) * t.a;\n"
+    "#ifndef SCENE_GROUND_ONLY\n"
     "    vec3 emissive = vec3(0.0);\n"
     "    if (uHasEmissive != 0 && uNight > 0.001)\n"
     "    {\n"
@@ -839,6 +869,15 @@ const char* kSceneFS =
     "        oColor.a = 0.0;\n"
     "    }\n"
     "    oBloom = uAdditive != 0 ? oColor : vec4(emissive * 0.55 + specGlow * 0.45 + glintGlow, oColor.a);\n"
+    "#else\n"
+    "    oShadow = vec4(0.0, 0.0, 0.0, oColor.a);\n"
+    "    if (uAdditive == 2)\n"
+    "    {\n"
+    "        oShadow.a = max(oColor.r, max(oColor.g, oColor.b));\n"
+    "        oColor.a = 0.0;\n"
+    "    }\n"
+    "    oBloom = uAdditive != 0 ? oColor : vec4(0.0, 0.0, 0.0, oColor.a);\n"
+    "#endif\n"
     "#endif\n"
     "}\n";
 
@@ -984,6 +1023,7 @@ const s32 kGroundMaskUnit = 15;
 const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
 const u32 kStateUnlit = 1u << 30;  // no per pixel lighting (RVertex::lit 0): the enhanced program without it
 const u32 kStateNoBeam = 1u << 29; // per pixel lighting without beams in RVertex::lights: the program without them
+const u32 kStateGround = 1u << 28; // pure ground-photo tile (SCENE_GROUND + SCENE_GROUND_ONLY)
 
 const GLenum kTextureMaxAnisotropy = 0x84FE;
 const GLenum kMaxTextureMaxAnisotropy = 0x84FF;
@@ -1187,7 +1227,10 @@ GLuint GLRenderer::CompileSceneProgram()
                                                           "",
                                                           "#define SCENE_SHADOW\n",
                                                           "#define SCENE_UNLIT\n",
-                                                          "#define SCENE_NOBEAM\n"};
+                                                          "#define SCENE_NOBEAM\n",
+                                                          "#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n",
+                                                          "#define SCENE_UNLIT\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n",
+                                                          "#define SCENE_NOBEAM\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n"};
         s32 built = kSceneEnhanced;
         while (built < kSceneCount && (mScene[built].mId = CompileProgram(kSceneVS, (kDefines[built] + fs).c_str(), &pError)) != 0)
         {
@@ -3017,6 +3060,12 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
     GLuint sidecars[4];
     s32 sidecarLevels[4];
     Sidecars(pTex, sidecars, sidecarLevels);
+    // Tiles with ground masks in ste/bil never overlap emissive/gloss/normal/wet/glass; route pure ground tiles to
+    // SCENE_GROUND + SCENE_GROUND_ONLY so non-ground draws carry no ground code and ground draws carry no car/sprite FX.
+    if (sidecars[3] && !sidecars[0] && !sidecars[1] && !sidecars[2] && mWet < 0 && mGlass < 0)
+    {
+        state |= kStateGround;
+    }
     if (mDraws.empty() || id != mBatchTex || state != mBatchState || mDraws.back().mClip != mBatchClip ||
         memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet || mDraws.back().mGlass != mGlass)
     {
@@ -3074,6 +3123,14 @@ int GLRenderer::EnhancedVariant(u32 state)
     {
         return kSceneShadow;
     }
+    if (state & kStateGround)
+    {
+        if (state & kStateUnlit)
+        {
+            return kSceneUnlitGround;
+        }
+        return (state & kStateNoBeam) ? kSceneNoBeamGround : kSceneEnhancedGround;
+    }
     if (state & kStateUnlit)
     {
         return kSceneUnlit;
@@ -3123,6 +3180,7 @@ void GLRenderer::Flush()
         gl.glBindVertexArray(mVao);
         gl.glActiveTexture(GL_TEXTURE0);
         mBoundScene = -1;
+        mGroundBound = false;
         mEpoch++;
     }
     gl.glBindBuffer(GL_ARRAY_BUFFER, mVbo);
@@ -3196,12 +3254,16 @@ void GLRenderer::Flush()
             }
             if (d.mSidecar[3])
             {
-                gl.glActiveTexture(GL_TEXTURE0 + kGroundUnit);
-                gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
-                gl.glBindSampler(kGroundUnit, mGroundSampler);
-                gl.glActiveTexture(GL_TEXTURE0 + kGroundMapUnit);
-                gl.glBindTexture(GL_TEXTURE_2D, mGroundMapId);
-                gl.glBindSampler(kGroundMapUnit, mSamplerNearest);
+                if (!mGroundBound)
+                {
+                    gl.glActiveTexture(GL_TEXTURE0 + kGroundUnit);
+                    gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
+                    gl.glBindSampler(kGroundUnit, mGroundSampler);
+                    gl.glActiveTexture(GL_TEXTURE0 + kGroundMapUnit);
+                    gl.glBindTexture(GL_TEXTURE_2D, mGroundMapId);
+                    gl.glBindSampler(kGroundMapUnit, mSamplerNearest);
+                    mGroundBound = true;
+                }
                 gl.glActiveTexture(GL_TEXTURE0 + kGroundMaskUnit);
                 gl.glBindTexture(GL_TEXTURE_2D, d.mSidecar[3]);
                 gl.glBindSampler(kGroundMaskUnit, mSamplerNearest);
