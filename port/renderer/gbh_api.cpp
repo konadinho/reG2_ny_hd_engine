@@ -1274,6 +1274,51 @@ static void DropGround()
     gGroundMapDirty = true;
 }
 
+// Clears the alpha of the ground map's texels where GroundAt() needs one sample only. The ragged line between two materials
+// moves by up to 0.135 of a block, 2.2 texels. Within 3 texels all must be the same, or, on the road and its paint (9 to 12),
+// which have straight edges, what lies on the ground (b) within 3 texels and the material within 1.
+static void MarkPlainGround(std::vector<u32>& px, s32 w, s32 h)
+{
+    const auto same = [&](u32 mask, s32 r)
+    {
+        std::vector<u8> row(px.size(), 0), out(px.size(), 0);
+        for (s32 y = 0; y < h; y++)
+        {
+            const u32* p = &px[size_t(y) * w];
+            for (s32 x = 1, run = 1; x < w; x++)
+            {
+                run = ((p[x] ^ p[x - 1]) & mask) ? 1 : run + 1;
+                if (run > 2 * r)
+                {
+                    row[size_t(y) * w + x - r] = 1;
+                }
+            }
+        }
+        std::vector<s32> run(w, 0);
+        for (s32 y = 0; y < h; y++)
+        {
+            for (s32 x = 0; x < w; x++)
+            {
+                const size_t i = size_t(y) * w + x;
+                run[x] = !row[i] ? 0 : run[x] && !((px[i] ^ px[i - w]) & mask) ? run[x] + 1 : 1;
+                if (run[x] > 2 * r)
+                {
+                    out[i - size_t(r) * w] = 1;
+                }
+            }
+        }
+        return out;
+    };
+    const u32 kAll = 0x00FFFFFFu;
+    const std::vector<u8> far = same(kAll, 3), near = same(kAll, 1), lot = same(0x00FF0000u, 3);
+    for (size_t i = 0; i < px.size(); i++)
+    {
+        const u32 m = px[i] & 255;
+        const bool plain = far[i] || (near[i] && lot[i] && m > 8 && m < 13);
+        px[i] = (px[i] & kAll) | (plain ? 0u : 0xFF000000u);
+    }
+}
+
 static bool EnsureGround(const std::string& style)
 {
     if (gGroundStyle != style)
@@ -1304,6 +1349,10 @@ static bool EnsureGround(const std::string& style)
         std::vector<u32> px;
         s32 w = 0, h = 0;
         const bool has = LoadPngRgba(("data/hires/" + style + name).c_str(), &px, &w, &h) && w == h;
+        if (has)
+        {
+            MarkPlainGround(px, w, h);
+        }
         gRenderer->UploadGroundMap(has ? w : 1, has ? h : 1, has ? &px[0] : NULL);
     }
     return true;
