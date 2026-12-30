@@ -204,6 +204,7 @@ const char* kSceneFS =
     "uniform highp sampler2DArray uGround;\n"
     "#ifdef SCENE_GROUND_CONST\n"
     "uniform int uGroundConst;\n"
+    "uniform int uGroundOpaque;\n"
     "#else\n"
     "uniform highp sampler2D uGroundMap;\n"
     "uniform highp sampler2D uGroundMask;\n"
@@ -720,11 +721,23 @@ const char* kSceneFS =
     "        return;\n"
     "    }\n"
     "#else\n"
+    "#ifdef SCENE_GROUND_CONST\n"
+    "    vec4 t;\n"
+    "    if (uGroundOpaque != 0 && uAdditive == 0 && vFace > 4.5)\n"
+    "        t = vec4(GroundColourConst(uGroundConst, vWorld.xy, worldDx.xy, worldDy.xy), 1.0);\n"
+    "    else\n"
+    "    {\n"
+    "        t = uUseTex != 0 ? SmoothSample(uv) : vec4(1.0);\n"
+    "        if (uAdditive == 0 && (vFace > 4.5 || (vFace < 0.5 && abs(normalize(cross(worldDx, worldDy) + vec3(0.0, 0.0, 1e-12)).z) > 0.5)))\n"
+    "            t.rgb = GroundColourConst(uGroundConst, vWorld.xy, worldDx.xy, worldDy.xy);\n"
+    "    }\n"
+    "#else\n"
     "    vec4 t = uUseTex != 0 ? SmoothSample(uv) : vec4(1.0);\n"
     // Only on what faces up: a tile may be on a wall as well.
     "#ifdef SCENE_GROUND\n"
     "    if (uAdditive == 0 && (vFace > 4.5 || (vFace < 0.5 && abs(normalize(cross(worldDx, worldDy) + vec3(0.0, 0.0, 1e-12)).z) > 0.5)))\n"
     "        t.rgb = GroundAt(t.rgb, uv, uvDx, uvDy, vWorld.xy, worldDx.xy, worldDy.xy);\n"
+    "#endif\n"
     "#endif\n"
     "#ifndef SCENE_GROUND_ONLY\n"
     // WET BLOOD (P18b): the highlights painted into the HD art go, or it reads as plastic (more of them stay on fresh
@@ -1376,6 +1389,7 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         sp.mHasDayEnv = gl.glGetUniformLocation(sp.mId, "uHasDayEnv");
         sp.mHasGround = gl.glGetUniformLocation(sp.mId, "uHasGround");
         sp.mGroundConst = gl.glGetUniformLocation(sp.mId, "uGroundConst");
+        sp.mGroundOpaque = gl.glGetUniformLocation(sp.mId, "uGroundOpaque");
         sp.mNight = gl.glGetUniformLocation(sp.mId, "uNight");
         sp.mDayReflections = gl.glGetUniformLocation(sp.mId, "uDayReflections");
         sp.mSpriteSpecular = gl.glGetUniformLocation(sp.mId, "uSpriteSpecular");
@@ -2149,6 +2163,17 @@ void GLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32*
     pTex->mMipmaps = mipmaps;
 #endif
     mUploads++;
+    bool opaque = true;
+    const size_t nTex = static_cast<size_t>(width) * height;
+    for (size_t i = 0; i < nTex; i++)
+    {
+        if ((pRgba[i] >> 24) != 255u)
+        {
+            opaque = false;
+            break;
+        }
+    }
+    pTex->mOpaque = opaque;
     s32 levels = 1;
     if (mipmaps != RMIP_NONE && mOptions.Mipmaps())
     {
@@ -3167,6 +3192,7 @@ void GLRenderer::ApplyState(u32 state, int smooth)
         sp.mWetSet = -2;
         sp.mGlassSet = -2;
         sp.mGroundConstSet = -2;
+        sp.mGroundOpaqueSet = -2;
     }
     if (!fresh && state == sp.mState)
     {
@@ -3336,12 +3362,13 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
             state |= plainOk ? kStateGroundPlain : kStateGroundFull;
         }
     }
+    const s32 groundOpaque = (state & kStateGroundConst) && pTex && pTex->mOpaque ? 1 : 0;
     if (mDraws.empty() || id != mBatchTex || state != mBatchState || mDraws.back().mClip != mBatchClip ||
         memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet || mDraws.back().mGlass != mGlass ||
-        mDraws.back().mGroundConst != groundConst)
+        mDraws.back().mGroundConst != groundConst || mDraws.back().mGroundOpaque != groundOpaque)
     {
         const BatchDraw draw = {(s32)mBatch.size(), 0, id, pTex ? pTex->mLevels : 1, state, mBatchClip,
-                                {sidecars[0], sidecars[1], sidecars[2], sidecars[3]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2], sidecarLevels[3]}, mWet, mGlass, groundConst};
+                                {sidecars[0], sidecars[1], sidecars[2], sidecars[3]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2], sidecarLevels[3]}, mWet, mGlass, groundConst, groundOpaque};
         mDraws.push_back(draw);
         mBatchTex = id;
         mBatchState = state;
@@ -3533,6 +3560,11 @@ void GLRenderer::Flush()
             {
                 sp.mGroundConstSet = d.mGroundConst;
                 gl.glUniform1i(sp.mGroundConst, d.mGroundConst);
+            }
+            if (d.mGroundConst >= 0 && d.mGroundOpaque != sp.mGroundOpaqueSet)
+            {
+                sp.mGroundOpaqueSet = d.mGroundOpaque;
+                gl.glUniform1i(sp.mGroundOpaque, d.mGroundOpaque);
             }
             if (d.mGroundConst >= 0 || d.mSidecar[3])
             {

@@ -47,6 +47,7 @@ struct RTexture
     s32 mGroundLevels;
     s32 mGroundConst = -1;  // >= 0 when every mask texel has this value
     u8 mGroundMaskBits = 0; // material classes present in the mask (0..3, 4/6/7, 5/8, 9..12, 13)
+    bool mOpaque = false;   // true when every base-level texel has alpha == 255
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::vector<u32> mCopy; // the last upload
     RMipmaps mMipmaps;
@@ -236,7 +237,7 @@ class GLRenderer : public IRenderer
         GLint mScale, mOffset, mUseTex, mSampleShift, mSmooth, mAdditive, mPerPixel, mNumLights, mAmbient, mUnlitAmbient;
         GLint mLightGrid, mAoGrid, mAo, mAoDebug;
         // Y2K Madness: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
-        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mHasGround, mGroundConst, mNight, mDayReflections, mSpriteSpecular;
+        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mHasGround, mGroundConst, mGroundOpaque, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
         GLint mSkies, mSkyBlend, mHasWalls; // REFLECTIONS (P22)
         GLint mSunGlint, mEnvTurn; // SUN ON CARS (P19)
@@ -251,6 +252,7 @@ class GLRenderer : public IRenderer
         int mSidecarsSet; // the mHas* bits (BatchDraw sidecars) as last set
         int mWetSet; // BatchDraw::mWet as last set
         int mGroundConstSet; // BatchDraw::mGroundConst as last set
+        int mGroundOpaqueSet; // BatchDraw::mGroundOpaque as last set
     };
     SceneProgram mScene[kSceneCount] = {};
     // Moves on whenever mStateValid is lost: each program then gets all its uniforms again.
@@ -387,6 +389,7 @@ class GLRenderer : public IRenderer
         s32 mWet;
         s32 mGlass; // SetGlass
         s32 mGroundConst; // >= 0 for SCENE_GROUND_CONST resolved material, else -1
+        s32 mGroundOpaque; // 1 when SCENE_GROUND_CONST tile has all alpha == 255
     };
     // The sidecars of pTex that the options use, into a draw's mSidecar and mSidecarLevels.
     void Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const;
