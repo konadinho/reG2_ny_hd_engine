@@ -2350,6 +2350,39 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
         }
         pTex->mGroundConst = allSame ? static_cast<s32>(first) : -1;
         pTex->mGroundMaskBits = bits;
+        if (!*pId)
+        {
+            gl.glGenTextures(1, pId);
+        }
+        mUploads++;
+        gl.glBindTexture(GL_TEXTURE_2D, *pId);
+        const s32 upW = allSame ? 1 : width;
+        const s32 upH = allSame ? 1 : height;
+        static std::vector<u8> sMaskR8;
+        const u8* pSrc = &first;
+        if (!allSame)
+        {
+            sMaskR8.resize(n);
+            for (size_t i = 0; i < n; i++)
+            {
+                sMaskR8[i] = static_cast<u8>(pRgba[i] & 255u);
+            }
+            pSrc = &sMaskR8[0];
+        }
+        if (*pW != upW || *pH != upH)
+        {
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, upW, upH, 0, GL_RED, GL_UNSIGNED_BYTE, pSrc);
+            *pW = upW;
+            *pH = upH;
+        }
+        else
+        {
+            gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, upW, upH, GL_RED, GL_UNSIGNED_BYTE, pSrc);
+        }
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        *pLevels = 1;
+        gl.glBindTexture(GL_TEXTURE_2D, 0);
+        return;
     }
     UploadTexture2D(pId, pW, pH, pLevels, width, height, pRgba, mipmaps);
     gl.glBindTexture(GL_TEXTURE_2D, 0);
