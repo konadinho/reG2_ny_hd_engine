@@ -198,26 +198,48 @@ const char* kSceneFS =
     "uniform int uSpriteSpecular;\n"
     "#endif\n"
     "#ifdef SCENE_GROUND\n"
-    // GROUND PHOTOS (P20): large photos lie over the map in world space. A tile's ground mask (_g.png) says which material
-    // each of its texels is: 0 to 8 a layer of uGround, 9 road, 10 kerb, 11 white and 12 yellow paint, 13 a shop's
-    // container roof, 255 the tile's own art.
-    // uGroundMap holds the same per 1/16 block for the whole map (r) and the shed roofs' cells of a 4x4 block picture (g; on tiles
-    // of 13 the containers' of layer 10), and what lies on the ground at the shops (b): 1 to 16 a cell of the car park, layer
-    // 11, 17 to 32 one of layer 10.
+    // GROUND PHOTOS (P20): large photos lie over the map in world space. Three shader tiers eliminate dead-code register
+    // pressure on pure ground tiles: SCENE_GROUND_CONST (single resolved material, no mask/map), SCENE_GROUND_PLAIN
+    // (masked tile on a warp-free, soil-free block), and full (natural-material or car-park/container borders).
     "uniform highp sampler2DArray uGround;\n"
+    "#ifdef SCENE_GROUND_CONST\n"
+    "uniform int uGroundConst;\n"
+    "#else\n"
     "uniform highp sampler2D uGroundMap;\n"
     "uniform highp sampler2D uGroundMask;\n"
-    "float GroundHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
-    "float GroundNoise(vec2 p)\n"
+    "#endif\n"
+    "vec3 GroundPhoto(vec2 w, float layer, vec2 dx, vec2 dy) { return textureGrad(uGround, vec3(w * 0.125, layer), dx * 0.125, dy * 0.125).rgb; }\n"
+    "vec3 GroundCell(int cell, float layer, vec2 w, vec2 dx, vec2 dy)\n"
     "{\n"
-    "    vec2 i = floor(p), f = fract(p);\n"
-    "    f = f * f * (3.0 - 2.0 * f);\n"
-    "    return mix(mix(GroundHash(i), GroundHash(i + vec2(1.0, 0.0)), f.x), mix(GroundHash(i + vec2(0.0, 1.0)), GroundHash(i + vec2(1.0, 1.0)), f.x), f.y) * 2.0 - 1.0;\n"
+    "    vec2 at = (vec2(float((cell - 1) & 3), float((cell - 1) >> 2)) + clamp(fract(w), 0.004, 0.996)) * 0.25;\n"
+    "    return textureGrad(uGround, vec3(at, layer), dx * 0.25, dy * 0.25).rgb;\n"
     "}\n"
-    "vec2 GroundWarp(vec2 w)\n"
+    "#ifdef SCENE_GROUND_CONST\n"
+    "vec3 GroundColourConst(int m, vec2 w, vec2 dx, vec2 dy)\n"
     "{\n"
-    "    return vec2(GroundNoise(w * 3.5), GroundNoise(w * 3.5 + 71.3)) * 0.10 + vec2(GroundNoise(w * 15.0 + 13.1), GroundNoise(w * 15.0 + 47.7)) * 0.035;\n"
+    "    if (m > 2000) return GroundCell(m - 2000, 9.0, w, dx, dy);\n"
+    "    if (m > 1000) return GroundCell(m - 1000, 10.0, w, dx, dy);\n"
+    "    if (m > 500) return m < 517 ? GroundCell(m - 500, 11.0, w, dx, dy) : GroundCell(m - 516, 10.0, w, dx, dy);\n"
+    "    if (m < 9) return GroundPhoto(w, float(m), dx, dy);\n"
+    "    if (m == 10)\n"
+    "    {\n"
+    "        vec2 j = abs(fract(w * 2.0) - 0.5);\n"
+    "        float gap = smoothstep(0.485, 0.5, max(j.x, j.y));\n"
+    "        return GroundPhoto(w, 5.0, dx, dy) * 1.02 * (1.0 - 0.45 * gap);\n"
+    "    }\n"
+    "    vec3 road = GroundPhoto(w, 2.0, dx, dy);\n"
+    "    float grey = dot(road, vec3(1.0 / 3.0));\n"
+    "    vec3 c = mix(vec3(grey), road, 0.8) * 0.9;\n"
+    "    if (m == 9) return c;\n"
+    "    float wear = clamp((grey - 0.30) / 0.09, 0.25, 1.0);\n"
+    "    vec3 paint = m == 11 ? road * 0.55 + vec3(0.392, 0.380, 0.361) : road * 0.5 + vec3(0.384, 0.282, 0.031);\n"
+    "    return mix(c, paint, wear);\n"
     "}\n"
+    "vec3 GroundAt(vec3 tile, vec2 uv, vec2 uvDx, vec2 uvDy, vec2 w, vec2 dx, vec2 dy)\n"
+    "{\n"
+    "    return GroundColourConst(uGroundConst, w, dx, dy);\n"
+    "}\n"
+    "#else\n"
     "ivec3 GroundMapAt(vec2 w)\n"
     "{\n"
     "    ivec2 size = textureSize(uGroundMap, 0);\n"
@@ -225,28 +247,20 @@ const char* kSceneFS =
     "    vec4 m = texelFetch(uGroundMap, clamp(ivec2(floor(w * float(size.x) / 256.0)), ivec2(0), size - 1), 0);\n"
     "    return ivec3(m.rgb * 255.0 + 0.5);\n"
     "}\n"
-    "vec3 GroundPhoto(vec2 w, float layer, vec2 dx, vec2 dy) { return textureGrad(uGround, vec3(w * 0.125, layer), dx * 0.125, dy * 0.125).rgb; }\n"
-    "vec3 GroundCell(int cell, float layer, vec2 w, vec2 dx, vec2 dy)\n"
-    "{\n"
-    "    vec2 at = (vec2(float((cell - 1) & 3), float((cell - 1) >> 2)) + clamp(fract(w), 0.004, 0.996)) * 0.25;\n"
-    "    return textureGrad(uGround, vec3(at, layer), dx * 0.25, dy * 0.25).rgb;\n"
-    "}\n"
-    "vec3 GroundColour(int m, vec2 w, vec2 dx, vec2 dy, bool plain)\n"
+    "vec3 GroundColour(int m, vec2 w, vec2 dx, vec2 dy, bool noSoil, int shedCell)\n"
     "{\n"
     "    if (m > 1000) return GroundCell(m - 1000, 10.0, w, dx, dy);\n"
     "    if (m > 500) return m < 517 ? GroundCell(m - 500, 11.0, w, dx, dy) : GroundCell(m - 516, 10.0, w, dx, dy);\n"
     "    if (m == 5 || m == 8)\n"
     "    {\n"
-            // The tiles of piers and sheds are the same: the map says where a shed stands.
-    "        int cell = GroundMapAt(w).y;\n"
-    "        if (cell > 0) return GroundCell(cell, 9.0, w, dx, dy);\n"
+    "        if (shedCell > 0) return GroundCell(shedCell, 9.0, w, dx, dy);\n"
     "    }\n"
     "    if (m < 9)\n"
     "    {\n"
     "        vec3 c = GroundPhoto(w, float(m), dx, dy);\n"
-    "        if (m == 3 && !plain)\n"
+    "#ifndef SCENE_GROUND_PLAIN\n"
+    "        if (m == 3 && !noSoil)\n"
     "        {\n"
-                // Dirt gathers on the pavement where it meets soil.
     "            float soil = 0.0;\n"
     "            for (int k = 0; k < 4; k++)\n"
     "            {\n"
@@ -255,6 +269,7 @@ const char* kSceneFS =
     "            }\n"
     "            c *= 1.0 - 0.28 * min(soil * 2.0, 1.0);\n"
     "        }\n"
+    "#endif\n"
     "        return c;\n"
     "    }\n"
     "    if (m == 10)\n"
@@ -267,19 +282,69 @@ const char* kSceneFS =
     "    float grey = dot(road, vec3(1.0 / 3.0));\n"
     "    vec3 c = mix(vec3(grey), road, 0.8) * 0.9;\n"
     "    if (m == 9) return c;\n"
-    "    float wear = clamp((grey - 0.30) / 0.09, 0.25, 1.0); // paint rubs off the coarse grain\n"
+    "    float wear = clamp((grey - 0.30) / 0.09, 0.25, 1.0);\n"
     "    vec3 paint = m == 11 ? road * 0.55 + vec3(0.392, 0.380, 0.361) : road * 0.5 + vec3(0.384, 0.282, 0.031);\n"
     "    return mix(c, paint, wear);\n"
     "}\n"
-    "int GroundMask(vec2 uv)\n"
+    "#ifdef SCENE_GROUND_PLAIN\n"
+    "int GroundResolveSimple(int m, ivec3 at)\n"
     "{\n"
-    "    ivec2 size = textureSize(uGroundMask, 0);\n"
-    "    return int(texelFetch(uGroundMask, clamp(ivec2(floor(uv * vec2(size))), ivec2(0), size - 1), 0).r * 255.0 + 0.5);\n"
+    "    if (m == 13) return at.y > 0 ? 1000 + at.y : 255;\n"
+    "    if (m < 4 || (m > 8 && m < 13))\n"
+    "    {\n"
+    "        if (at.z > 0) return 500 + at.z;\n"
+    "        if (m < 4 && at.x < 4) return at.x;\n"
+    "    }\n"
+    "    return m;\n"
     "}\n"
-    // warp: the ragged line's offset at this pixel, the same for its four samples
-    "int GroundClass(vec2 uv, vec2 w, vec2 warp)\n"
+    "vec3 GroundAt(vec3 tile, vec2 uv, vec2 uvDx, vec2 uvDy, vec2 w, vec2 dx, vec2 dy)\n"
     "{\n"
-    "    int m = GroundMask(uv);\n"
+    "    ivec2 maskSize = textureSize(uGroundMask, 0);\n"
+    "    vec2 maskF = vec2(maskSize);\n"
+    "    ivec2 maskHi = maskSize - 1;\n"
+    "    vec2 d0 = (uvDx + uvDy) * 0.25;\n"
+    "    vec2 d1 = (uvDx - uvDy) * 0.25;\n"
+    "    int c0 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv - d0) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    int c1 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv + d1) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    int c2 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv - d1) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    int c3 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv + d0) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    bool same = (c0 == c1 && c0 == c2 && c0 == c3);\n"
+    "    if (same)\n"
+    "    {\n"
+    "        if (c0 == 255) return tile;\n"
+    "        if (c0 == 4 || c0 == 6 || c0 == 7) return GroundPhoto(w, float(c0), dx, dy);\n"
+    "    }\n"
+    "    ivec3 at = GroundMapAt(w);\n"
+    "    int m[4];\n"
+    "    m[0] = GroundResolveSimple(c0, at);\n"
+    "    if (same) return m[0] != 255 ? GroundColour(m[0], w, dx, dy, true, at.y) : tile;\n"
+    "    m[1] = GroundResolveSimple(c1, at);\n"
+    "    m[2] = GroundResolveSimple(c2, at);\n"
+    "    m[3] = GroundResolveSimple(c3, at);\n"
+    "    vec3 last = m[0] != 255 ? GroundColour(m[0], w, dx, dy, true, at.y) : tile;\n"
+    "    if (m[0] == m[1] && m[0] == m[2] && m[0] == m[3]) return last;\n"
+    "    vec3 sum = last;\n"
+    "    for (int k = 1; k < 4; k++)\n"
+    "    {\n"
+    "        if (m[k] != m[k - 1]) last = m[k] != 255 ? GroundColour(m[k], w, dx, dy, true, at.y) : tile;\n"
+    "        sum += last;\n"
+    "    }\n"
+    "    return sum * 0.25;\n"
+    "}\n"
+    "#else\n"
+    "float GroundHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n"
+    "float GroundNoise(vec2 p)\n"
+    "{\n"
+    "    vec2 i = floor(p), f = fract(p);\n"
+    "    f = f * f * (3.0 - 2.0 * f);\n"
+    "    return mix(mix(GroundHash(i), GroundHash(i + vec2(1.0, 0.0)), f.x), mix(GroundHash(i + vec2(0.0, 1.0)), GroundHash(i + vec2(1.0, 1.0)), f.x), f.y) * 2.0 - 1.0;\n"
+    "}\n"
+    "vec2 GroundWarp(vec2 w)\n"
+    "{\n"
+    "    return vec2(GroundNoise(w * 3.5), GroundNoise(w * 3.5 + 71.3)) * 0.10 + vec2(GroundNoise(w * 15.0 + 13.1), GroundNoise(w * 15.0 + 47.7)) * 0.035;\n"
+    "}\n"
+    "int GroundClassFromMask(int m, vec2 w, vec2 warp)\n"
+    "{\n"
     "    if (m == 13)\n"
     "    {\n"
     "        int cell = GroundMapAt(w).y;\n"
@@ -289,47 +354,44 @@ const char* kSceneFS =
     "    {\n"
     "        ivec3 at = GroundMapAt(w + warp);\n"
     "        if (at.z > 0) return 500 + at.z;\n"
-    // Grass, soil, asphalt and pavement meet in a natural line, over the tiles' edges too.
     "        if (m < 4 && at.x < 4) m = at.x;\n"
     "    }\n"
     "    return m;\n"
     "}\n"
     "vec3 GroundAt(vec3 tile, vec2 uv, vec2 uvDx, vec2 uvDy, vec2 w, vec2 dx, vec2 dy)\n"
     "{\n"
-    // Most of the ground is one material as far as the ragged line can reach (alpha 0, MarkPlainGround in gbh_api.cpp):
-    // one sample and no noise there. A tile whose mask says something else than the map (a lower floor) takes the long way.
+    "    ivec2 maskSize = textureSize(uGroundMask, 0);\n"
+    "    vec2 maskF = vec2(maskSize);\n"
+    "    ivec2 maskHi = maskSize - 1;\n"
+    "    vec2 d0 = (uvDx + uvDy) * 0.25;\n"
+    "    vec2 d1 = (uvDx - uvDy) * 0.25;\n"
+    "    int c0 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv - d0) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    int c1 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv + d1) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    int c2 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv - d1) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
+    "    int c3 = int(texelFetch(uGroundMask, clamp(ivec2(floor((uv + d0) * maskF)), ivec2(0), maskHi), 0).r * 255.0 + 0.5);\n"
     "    ivec2 mapSize = textureSize(uGroundMap, 0);\n"
-    "    ivec4 at = ivec4(texelFetch(uGroundMap, clamp(ivec2(floor(w * float(mapSize.x) / 256.0)), ivec2(0), mapSize - 1), 0) * 255.0 + 0.5);\n"
-    "    if (at.a == 0)\n"
-    "    {\n"
-    "        vec2 corner = (uvDx + uvDy) * 0.25;\n"
-    "        int c = GroundMask(uv - corner);\n"
-    "        if (c == GroundMask(uv + corner) && (c == at.r || (c < 4 && at.r < 4)))\n"
-    "        {\n"
-    "            if (c == 255) return tile;\n"
-    "            if (c == 13) return at.g > 0 ? GroundColour(1000 + at.g, w, dx, dy, true) : tile;\n"
-    "            if (at.b > 0 && (c < 4 || c > 8)) c = 500 + at.b;\n"
-    "            else if (c < 4) c = at.r;\n"
-    "            return GroundColour(c, w, dx, dy, true);\n"
-    "        }\n"
-    "    }\n"
+    "    ivec4 at = mapSize.x < 2 ? ivec4(255, 0, 0, 32)\n"
+    "                             : ivec4(texelFetch(uGroundMap, clamp(ivec2(floor(w * float(mapSize.x) / 256.0)), ivec2(0), mapSize - 1), 0) * 255.0 + 0.5);\n"
+    "    int rMask = (at.a >> 1) & 31;\n"
+    "    bool noSoil = (rMask & 3) == 0;\n"
     "    vec2 warp = GroundWarp(w);\n"
     "    int m[4];\n"
-    "    for (int k = 0; k < 4; k++)\n"
-    "    {\n"
-    "        vec2 o = vec2((k & 1) == 0 ? -0.25 : 0.25, k < 2 ? -0.25 : 0.25);\n"
-    "        m[k] = GroundClass(uv + uvDx * o.x + uvDy * o.y, w + dx * o.x + dy * o.y, warp);\n"
-    "    }\n"
-    "    vec3 sum = vec3(0.0);\n"
-    "    vec3 last = m[0] != 255 ? GroundColour(m[0], w, dx, dy, false) : tile;\n"
+    "    m[0] = GroundClassFromMask(c0, w - (dx + dy) * 0.25, warp);\n"
+    "    m[1] = GroundClassFromMask(c1, w + (dx - dy) * 0.25, warp);\n"
+    "    m[2] = GroundClassFromMask(c2, w - (dx - dy) * 0.25, warp);\n"
+    "    m[3] = GroundClassFromMask(c3, w + (dx + dy) * 0.25, warp);\n"
+    "    vec3 last = m[0] != 255 ? GroundColour(m[0], w, dx, dy, noSoil, at.g) : tile;\n"
     "    if (m[0] == m[1] && m[0] == m[2] && m[0] == m[3]) return last;\n"
-    "    for (int k = 0; k < 4; k++)\n"
+    "    vec3 sum = last;\n"
+    "    for (int k = 1; k < 4; k++)\n"
     "    {\n"
-    "        if (k > 0 && m[k] != m[k - 1]) last = m[k] != 255 ? GroundColour(m[k], w, dx, dy, false) : tile;\n"
+    "        if (m[k] != m[k - 1]) last = m[k] != 255 ? GroundColour(m[k], w, dx, dy, noSoil, at.g) : tile;\n"
     "        sum += last;\n"
     "    }\n"
     "    return sum * 0.25;\n"
     "}\n"
+    "#endif\n"
+    "#endif\n"
     "#endif\n"
     "layout(location = 0) out vec4 oColor;\n"
     "layout(location = 1) out vec4 oBloom;\n"
@@ -1020,10 +1082,13 @@ const s32 kGlassUnit = 15;
 const s32 kGroundUnit = 1;
 const s32 kGroundMapUnit = 4;
 const s32 kGroundMaskUnit = 15;
-const u32 kStateMipmap = 1u << 31; // the batch's texture has mip levels and is filtered
-const u32 kStateUnlit = 1u << 30;  // no per pixel lighting (RVertex::lit 0): the enhanced program without it
-const u32 kStateNoBeam = 1u << 29; // per pixel lighting without beams in RVertex::lights: the program without them
-const u32 kStateGround = 1u << 28; // pure ground-photo tile (SCENE_GROUND + SCENE_GROUND_ONLY)
+const u32 kStateMipmap = 1u << 31;      // the batch's texture has mip levels and is filtered
+const u32 kStateUnlit = 1u << 30;       // no per pixel lighting (RVertex::lit 0): the enhanced program without it
+const u32 kStateNoBeam = 1u << 29;      // per pixel lighting without beams in RVertex::lights: the program without them
+const u32 kStateGroundConst = 1u << 28; // pure ground tile, single resolved material (no mask/map)
+const u32 kStateGroundPlain = 1u << 27; // pure ground tile, masked on warp-free/soil-free block
+const u32 kStateGroundFull = 1u << 26;  // pure ground tile, ragged-line or soil border block
+const u32 kStateGroundAny = kStateGroundConst | kStateGroundPlain | kStateGroundFull;
 
 const GLenum kTextureMaxAnisotropy = 0x84FE;
 const GLenum kMaxTextureMaxAnisotropy = 0x84FF;
@@ -1223,14 +1288,21 @@ GLuint GLRenderer::CompileSceneProgram()
                                std::to_string(kLightGrid) + "\n#define LIGHT_INDEX_WIDTH " + std::to_string(kLightIndexWidth) +
                                "\n" + kSceneFS;
         const char* pError = "";
-        static const char* const kDefines[kSceneCount] = {"",
-                                                          "",
-                                                          "#define SCENE_SHADOW\n",
-                                                          "#define SCENE_UNLIT\n",
-                                                          "#define SCENE_NOBEAM\n",
-                                                          "#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n",
-                                                          "#define SCENE_UNLIT\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n",
-                                                          "#define SCENE_NOBEAM\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n"};
+        static const char* const kDefines[kSceneCount] = {
+            "",
+            "",
+            "#define SCENE_SHADOW\n",
+            "#define SCENE_UNLIT\n",
+            "#define SCENE_NOBEAM\n",
+            "#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n#define SCENE_GROUND_CONST\n",
+            "#define SCENE_UNLIT\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n#define SCENE_GROUND_CONST\n",
+            "#define SCENE_NOBEAM\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n#define SCENE_GROUND_CONST\n",
+            "#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n#define SCENE_GROUND_PLAIN\n",
+            "#define SCENE_UNLIT\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n#define SCENE_GROUND_PLAIN\n",
+            "#define SCENE_NOBEAM\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n#define SCENE_GROUND_PLAIN\n",
+            "#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n",
+            "#define SCENE_UNLIT\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n",
+            "#define SCENE_NOBEAM\n#define SCENE_GROUND\n#define SCENE_GROUND_ONLY\n"};
         s32 built = kSceneEnhanced;
         while (built < kSceneCount && (mScene[built].mId = CompileProgram(kSceneVS, (kDefines[built] + fs).c_str(), &pError)) != 0)
         {
@@ -1303,6 +1375,7 @@ bool GLRenderer::Init(GLFuncs::Loader loader, const char** ppError)
         sp.mHasNormal = gl.glGetUniformLocation(sp.mId, "uHasNormal");
         sp.mHasDayEnv = gl.glGetUniformLocation(sp.mId, "uHasDayEnv");
         sp.mHasGround = gl.glGetUniformLocation(sp.mId, "uHasGround");
+        sp.mGroundConst = gl.glGetUniformLocation(sp.mId, "uGroundConst");
         sp.mNight = gl.glGetUniformLocation(sp.mId, "uNight");
         sp.mDayReflections = gl.glGetUniformLocation(sp.mId, "uDayReflections");
         sp.mSpriteSpecular = gl.glGetUniformLocation(sp.mId, "uSpriteSpecular");
@@ -2227,6 +2300,11 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
     s32* pLevels = (slot == 0) ? &pTex->mEmissiveLevels : (slot == 1) ? &pTex->mGlossLevels : (slot == 2) ? &pTex->mNormalLevels : &pTex->mGroundLevels;
     if (!pRgba || width <= 0 || height <= 0)
     {
+        if (slot == 3)
+        {
+            pTex->mGroundConst = -1;
+            pTex->mGroundMaskBits = 0;
+        }
         if (*pId)
         {
             gl.glDeleteTextures(1, pId);
@@ -2235,6 +2313,43 @@ void GLRenderer::UploadSidecar(RTexture* pTex, s32 slot, s32 width, s32 height, 
             *pLevels = 1;
         }
         return;
+    }
+    if (slot == 3)
+    {
+        const size_t n = static_cast<size_t>(width) * height;
+        const u8 first = static_cast<u8>(pRgba[0] & 255u);
+        bool allSame = true;
+        u8 bits = 0;
+        for (size_t i = 0; i < n; i++)
+        {
+            const u8 v = static_cast<u8>(pRgba[i] & 255u);
+            if (v != first)
+            {
+                allSame = false;
+            }
+            if (v < 4)
+            {
+                bits |= static_cast<u8>(1u << v);
+            }
+            else if (v == 5 || v == 8)
+            {
+                bits |= 0x20u;
+            }
+            else if (v >= 4 && v <= 7)
+            {
+                bits |= 0x10u;
+            }
+            else if (v >= 9 && v <= 12)
+            {
+                bits |= 0x40u;
+            }
+            else if (v == 13)
+            {
+                bits |= 0x80u;
+            }
+        }
+        pTex->mGroundConst = allSame ? static_cast<s32>(first) : -1;
+        pTex->mGroundMaskBits = bits;
     }
     UploadTexture2D(pId, pW, pH, pLevels, width, height, pRgba, mipmaps);
     gl.glBindTexture(GL_TEXTURE_2D, 0);
@@ -2311,13 +2426,55 @@ void GLRenderer::UploadGroundMap(s32 width, s32 height, const u32* pRgba)
         gl.glDeleteTextures(1, &mGroundMapId);
         mGroundMapId = 0;
         mGroundMapW = mGroundMapH = 0;
+        mGroundBlocks.clear();
+        mGroundHasBlocks = false;
     }
     if (width > 0)
     {
-        static const u32 kNone = 0xFF0000FFu;
+        static const u32 kNone = 0x200000FFu;
         s32 levels = 1;
         UploadTexture2D(&mGroundMapId, &mGroundMapW, &mGroundMapH, &levels, pRgba ? width : 1, pRgba ? height : 1, pRgba ? pRgba : &kNone, RMIP_NONE);
         gl.glBindTexture(GL_TEXTURE_2D, 0);
+        if (pRgba && width == height && width >= 256 && (width % 256) == 0)
+        {
+            const s32 step = width / 256;
+            mGroundBlocks.resize(256 * 256);
+            for (s32 by = 0; by < 256; by++)
+            {
+                for (s32 bx = 0; bx < 256; bx++)
+                {
+                    const u32 first = pRgba[static_cast<size_t>(by * step) * width + bx * step];
+                    const u8 r0 = static_cast<u8>(first & 255u);
+                    const u8 g0 = static_cast<u8>((first >> 8) & 255u);
+                    const u8 b0 = static_cast<u8>((first >> 16) & 255u);
+                    u8 flags = 0;
+                    for (s32 dy = 0; dy < step; dy++)
+                    {
+                        const u32* row = &pRgba[static_cast<size_t>(by * step + dy) * width + bx * step];
+                        for (s32 dx = 0; dx < step; dx++)
+                        {
+                            const u32 c = row[dx];
+                            flags |= static_cast<u8>(c >> 24);
+                            if (static_cast<u8>(c >> 16) != b0)
+                            {
+                                flags |= 1u;
+                            }
+                            if (static_cast<u8>(c >> 8) != g0)
+                            {
+                                flags |= 64u;
+                            }
+                        }
+                    }
+                    mGroundBlocks[static_cast<size_t>(by) * 256 + bx] = {flags, b0, g0, r0};
+                }
+            }
+            mGroundHasBlocks = true;
+        }
+        else
+        {
+            mGroundBlocks.clear();
+            mGroundHasBlocks = false;
+        }
     }
     mStateValid = false;
 }
@@ -2976,6 +3133,7 @@ void GLRenderer::ApplyState(u32 state, int smooth)
         sp.mSidecarsSet = -1;
         sp.mWetSet = -2;
         sp.mGlassSet = -2;
+        sp.mGroundConstSet = -2;
     }
     if (!fresh && state == sp.mState)
     {
@@ -3060,17 +3218,97 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
     GLuint sidecars[4];
     s32 sidecarLevels[4];
     Sidecars(pTex, sidecars, sidecarLevels);
-    // Tiles with ground masks in ste/bil never overlap emissive/gloss/normal/wet/glass; route pure ground tiles to
-    // SCENE_GROUND + SCENE_GROUND_ONLY so non-ground draws carry no ground code and ground draws carry no car/sprite FX.
+    s32 groundConst = -1;
+    // Classify pure ground tiles into const (no mask/map), plain (warp-free/soil-free masked), or full (borders).
     if (sidecars[3] && !sidecars[0] && !sidecars[1] && !sidecars[2] && mWet < 0 && mGlass < 0)
     {
-        state |= kStateGround;
+        u8 flags = 32, bConst = 0, gConst = 0, rConst = 255;
+        if (mGroundHasBlocks)
+        {
+            f32 minX = pVerts[0].wx, maxX = minX, minY = pVerts[0].wy, maxY = minY;
+            for (s32 i = 1; i < count; i++)
+            {
+                minX = std::min(minX, pVerts[i].wx);
+                maxX = std::max(maxX, pVerts[i].wx);
+                minY = std::min(minY, pVerts[i].wy);
+                maxY = std::max(maxY, pVerts[i].wy);
+            }
+            const auto clampB = [](s32 v) { return v < 0 ? 0 : (v > 255 ? 255 : v); };
+            const s32 bx0 = clampB(static_cast<s32>(floorf(minX + 1e-4f)));
+            s32 bx1 = clampB(static_cast<s32>(floorf(maxX - 1e-4f)));
+            if (bx1 < bx0) bx1 = bx0;
+            const s32 by0 = clampB(static_cast<s32>(floorf(minY + 1e-4f)));
+            s32 by1 = clampB(static_cast<s32>(floorf(maxY - 1e-4f)));
+            if (by1 < by0) by1 = by0;
+            const GroundBlock& b0 = mGroundBlocks[static_cast<size_t>(by0) * 256 + bx0];
+            flags = b0.mFlags;
+            bConst = b0.mBConst;
+            gConst = b0.mGConst;
+            rConst = b0.mRConst;
+            for (s32 by = by0; by <= by1; by++)
+            {
+                for (s32 bx = bx0; bx <= bx1; bx++)
+                {
+                    const GroundBlock& blk = mGroundBlocks[static_cast<size_t>(by) * 256 + bx];
+                    flags |= blk.mFlags;
+                    if (blk.mBConst != bConst) flags |= 1u;
+                    if (blk.mGConst != gConst) flags |= 64u;
+                }
+            }
+        }
+        const bool lotVaries = (flags & 1u) != 0;
+        const u8 rMask = static_cast<u8>((flags >> 1) & 31u);
+        const bool gVaries = (flags & 64u) != 0;
+        const auto resolvePlain = [&](s32 c, s32* outM) -> bool
+        {
+            if (c == 255 || c == 4 || c == 6 || c == 7) { *outM = c; return true; }
+            if (c == 5 || c == 8) { if (gVaries) return false; *outM = gConst > 0 ? 2000 + gConst : c; return true; }
+            if (c == 13) { if (gVaries) return false; *outM = gConst > 0 ? 1000 + gConst : 255; return true; }
+            if (lotVaries) return false;
+            if (c >= 9 && c <= 12) { *outM = bConst > 0 ? 500 + bConst : c; return true; }
+            if (c < 4)
+            {
+                if ((rMask & (15u & ~(1u << c))) == 0) { *outM = bConst > 0 ? 500 + bConst : c; return true; }
+                if (rConst < 4 && rMask == (1u << rConst)) { *outM = bConst > 0 ? 500 + bConst : rConst; return true; }
+            }
+            return false;
+        };
+        s32 resolvedM = -1;
+        if (pTex->mGroundConst >= 0 && resolvePlain(pTex->mGroundConst, &resolvedM))
+        {
+            sidecars[3] = 0; // no mask/map texture bind; identical resolvedM batches across tiles
+            if (resolvedM != 255)
+            {
+                groundConst = resolvedM;
+                state |= kStateGroundConst;
+            }
+        }
+        else
+        {
+            const u8 mb = pTex->mGroundMaskBits;
+            bool plainOk = true;
+            for (s32 c = 0; c < 4 && plainOk; c++)
+            {
+                if ((mb & (1u << c)) && !resolvePlain(c, &resolvedM))
+                {
+                    plainOk = false;
+                }
+                else if ((mb & (1u << c)) && resolvedM == 3 && (rMask & 3u) != 0)
+                {
+                    plainOk = false;
+                }
+            }
+            if (plainOk && (mb & 0x40u) && lotVaries) plainOk = false;
+            if (plainOk && (mb & 0xA0u) && gVaries) plainOk = false;
+            state |= plainOk ? kStateGroundPlain : kStateGroundFull;
+        }
     }
     if (mDraws.empty() || id != mBatchTex || state != mBatchState || mDraws.back().mClip != mBatchClip ||
-        memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet || mDraws.back().mGlass != mGlass)
+        memcmp(mDraws.back().mSidecar, sidecars, sizeof(sidecars)) != 0 || mDraws.back().mWet != mWet || mDraws.back().mGlass != mGlass ||
+        mDraws.back().mGroundConst != groundConst)
     {
         const BatchDraw draw = {(s32)mBatch.size(), 0, id, pTex ? pTex->mLevels : 1, state, mBatchClip,
-                                {sidecars[0], sidecars[1], sidecars[2], sidecars[3]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2], sidecarLevels[3]}, mWet, mGlass};
+                                {sidecars[0], sidecars[1], sidecars[2], sidecars[3]}, {sidecarLevels[0], sidecarLevels[1], sidecarLevels[2], sidecarLevels[3]}, mWet, mGlass, groundConst};
         mDraws.push_back(draw);
         mBatchTex = id;
         mBatchState = state;
@@ -3088,7 +3326,7 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
         {
             pTri[0].rhw = pTri[1].rhw = pTri[2].rhw = 1.0f;
         }
-        const f32 face = pTri[0].ao > 0.0f || sidecars[3] ? AxisFace(pTri) : 0.0f;
+        const f32 face = pTri[0].ao > 0.0f || (state & kStateGroundAny) ? AxisFace(pTri) : 0.0f;
         for (int c = 0; c < 3; c++)
         {
             pTri[c].layer = layer;
@@ -3123,13 +3361,18 @@ int GLRenderer::EnhancedVariant(u32 state)
     {
         return kSceneShadow;
     }
-    if (state & kStateGround)
+    const int offset = (state & kStateUnlit) ? 1 : (state & kStateNoBeam) ? 2 : 0;
+    if (state & kStateGroundConst)
     {
-        if (state & kStateUnlit)
-        {
-            return kSceneUnlitGround;
-        }
-        return (state & kStateNoBeam) ? kSceneNoBeamGround : kSceneEnhancedGround;
+        return kSceneEnhancedGroundConst + offset;
+    }
+    if (state & kStateGroundPlain)
+    {
+        return kSceneEnhancedGroundPlain + offset;
+    }
+    if (state & kStateGroundFull)
+    {
+        return kSceneEnhancedGroundFull + offset;
     }
     if (state & kStateUnlit)
     {
@@ -3180,7 +3423,8 @@ void GLRenderer::Flush()
         gl.glBindVertexArray(mVao);
         gl.glActiveTexture(GL_TEXTURE0);
         mBoundScene = -1;
-        mGroundBound = false;
+        mGroundPhotoBound = false;
+        mGroundMapBound = false;
         mEpoch++;
     }
     gl.glBindBuffer(GL_ARRAY_BUFFER, mVbo);
@@ -3252,21 +3496,34 @@ void GLRenderer::Flush()
                     gl.glBindSampler(kSidecarUnits[k], sideMip ? mSamplerMip : (state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest);
                 }
             }
-            if (d.mSidecar[3])
+            if (d.mGroundConst >= 0 && d.mGroundConst != sp.mGroundConstSet)
             {
-                if (!mGroundBound)
+                sp.mGroundConstSet = d.mGroundConst;
+                gl.glUniform1i(sp.mGroundConst, d.mGroundConst);
+            }
+            if (d.mGroundConst >= 0 || d.mSidecar[3])
+            {
+                if (!mGroundPhotoBound)
                 {
                     gl.glActiveTexture(GL_TEXTURE0 + kGroundUnit);
                     gl.glBindTexture(GL_TEXTURE_2D_ARRAY, mGroundTex);
                     gl.glBindSampler(kGroundUnit, mGroundSampler);
-                    gl.glActiveTexture(GL_TEXTURE0 + kGroundMapUnit);
-                    gl.glBindTexture(GL_TEXTURE_2D, mGroundMapId);
-                    gl.glBindSampler(kGroundMapUnit, mSamplerNearest);
-                    mGroundBound = true;
+                    mGroundPhotoBound = true;
                 }
-                gl.glActiveTexture(GL_TEXTURE0 + kGroundMaskUnit);
-                gl.glBindTexture(GL_TEXTURE_2D, d.mSidecar[3]);
-                gl.glBindSampler(kGroundMaskUnit, mSamplerNearest);
+                if (d.mSidecar[3])
+                {
+                    if (!mGroundMapBound)
+                    {
+                        gl.glActiveTexture(GL_TEXTURE0 + kGroundMapUnit);
+                        gl.glBindTexture(GL_TEXTURE_2D, mGroundMapId);
+                        gl.glBindSampler(kGroundMapUnit, mSamplerNearest);
+                        mGroundMapBound = true;
+                    }
+                    gl.glActiveTexture(GL_TEXTURE0 + kGroundMaskUnit);
+                    gl.glBindTexture(GL_TEXTURE_2D, d.mSidecar[3]);
+                    gl.glBindSampler(kGroundMaskUnit, mSamplerNearest);
+                }
+                gl.glActiveTexture(GL_TEXTURE0);
             }
             if (envId)
             {

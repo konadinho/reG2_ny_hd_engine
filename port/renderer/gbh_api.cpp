@@ -1274,48 +1274,73 @@ static void DropGround()
     gGroundMapDirty = true;
 }
 
-// Clears the alpha of the ground map's texels where GroundAt() needs one sample only. The ragged line between two materials
-// moves by up to 0.135 of a block, 2.2 texels. Within 3 texels all must be the same, or, on the road and its paint (9 to 12),
-// which have straight edges, what lies on the ground (b) within 3 texels and the material within 1.
+// Encodes 7-bit neighborhood flags into each texel's alpha byte so ground classification and shaders can skip
+// GroundWarp() and soil checks wherever the ragged line (up to 0.135 blocks, < 3 texels at 4096) cannot change the result:
+//   bit 0: B (car park / container cell) varies within 7x7 (radius 3)
+//   bits 1..4: R == 0, 1, 2, 3 exists within 7x7
+//   bit 5: R >= 4 exists within 7x7
+//   bit 6: G (shed / container roof cell) varies within 3x3 (radius 1)
 static void MarkPlainGround(std::vector<u32>& px, s32 w, s32 h)
 {
-    const auto same = [&](u32 mask, s32 r)
+    const s32 r = 3;
+    std::vector<u8> rH(static_cast<size_t>(7) * w), bMinH(static_cast<size_t>(7) * w), bMaxH(static_cast<size_t>(7) * w);
+    std::vector<u8> gMinH(static_cast<size_t>(7) * w), gMaxH(static_cast<size_t>(7) * w);
+    std::vector<u8> r3(w), bMin3(w), bMax3(w);
+    auto horizRow = [&](s32 y)
     {
-        std::vector<u8> row(px.size(), 0), out(px.size(), 0);
-        for (s32 y = 0; y < h; y++)
+        const s32 yc = y < 0 ? 0 : y >= h ? h - 1 : y;
+        const u32* src = &px[static_cast<size_t>(yc) * w];
+        const size_t s7 = static_cast<size_t>(y + 16) % 7 * w;
+        for (s32 x = 0; x < w; x++)
         {
-            const u32* p = &px[size_t(y) * w];
-            for (s32 x = 1, run = 1; x < w; x++)
-            {
-                run = ((p[x] ^ p[x - 1]) & mask) ? 1 : run + 1;
-                if (run > 2 * r)
-                {
-                    row[size_t(y) * w + x - r] = 1;
-                }
-            }
+            const s32 x0 = x > 0 ? x - 1 : 0;
+            const s32 x2 = x + 1 < w ? x + 1 : w - 1;
+            const u32 p0 = src[x0], p1 = src[x], p2 = src[x2];
+            const u32 v0 = p0 & 255u, v1 = p1 & 255u, v2 = p2 & 255u;
+            r3[x] = static_cast<u8>((1u << (v0 < 4 ? v0 : 4)) | (1u << (v1 < 4 ? v1 : 4)) | (1u << (v2 < 4 ? v2 : 4)));
+            const u8 b0 = static_cast<u8>(p0 >> 16), b1 = static_cast<u8>(p1 >> 16), b2 = static_cast<u8>(p2 >> 16);
+            bMin3[x] = std::min(std::min(b0, b1), b2);
+            bMax3[x] = std::max(std::max(b0, b1), b2);
+            const u8 g0 = static_cast<u8>(p0 >> 8), g1 = static_cast<u8>(p1 >> 8), g2 = static_cast<u8>(p2 >> 8);
+            gMinH[s7 + x] = std::min(std::min(g0, g1), g2);
+            gMaxH[s7 + x] = std::max(std::max(g0, g1), g2);
         }
-        std::vector<s32> run(w, 0);
-        for (s32 y = 0; y < h; y++)
+        for (s32 x = 0; x < w; x++)
         {
-            for (s32 x = 0; x < w; x++)
-            {
-                const size_t i = size_t(y) * w + x;
-                run[x] = !row[i] ? 0 : run[x] && !((px[i] ^ px[i - w]) & mask) ? run[x] + 1 : 1;
-                if (run[x] > 2 * r)
-                {
-                    out[i - size_t(r) * w] = 1;
-                }
-            }
+            const s32 xl = x >= 2 ? x - 2 : 0;
+            const s32 xr = x + 2 < w ? x + 2 : w - 1;
+            rH[s7 + x] = static_cast<u8>(r3[xl] | r3[x] | r3[xr]);
+            bMinH[s7 + x] = std::min(std::min(bMin3[xl], bMin3[x]), bMin3[xr]);
+            bMaxH[s7 + x] = std::max(std::max(bMax3[xl], bMax3[x]), bMax3[xr]);
         }
-        return out;
     };
-    const u32 kAll = 0x00FFFFFFu;
-    const std::vector<u8> far = same(kAll, 3), near = same(kAll, 1), lot = same(0x00FF0000u, 3);
-    for (size_t i = 0; i < px.size(); i++)
+    for (s32 y = -r; y < r; y++)
     {
-        const u32 m = px[i] & 255;
-        const bool plain = far[i] || (near[i] && lot[i] && m > 8 && m < 13);
-        px[i] = (px[i] & kAll) | (plain ? 0u : 0xFF000000u);
+        horizRow(y);
+    }
+    for (s32 y = 0; y < h; y++)
+    {
+        horizRow(y + r);
+        u32* dst = &px[static_cast<size_t>(y) * w];
+        const size_t s7_0 = static_cast<size_t>(y - 3 + 16) % 7 * w;
+        const size_t s7_1 = static_cast<size_t>(y - 2 + 16) % 7 * w;
+        const size_t s7_2 = static_cast<size_t>(y - 1 + 16) % 7 * w;
+        const size_t s7_3 = static_cast<size_t>(y + 16) % 7 * w;
+        const size_t s7_4 = static_cast<size_t>(y + 1 + 16) % 7 * w;
+        const size_t s7_5 = static_cast<size_t>(y + 2 + 16) % 7 * w;
+        const size_t s7_6 = static_cast<size_t>(y + 3 + 16) % 7 * w;
+        for (s32 x = 0; x < w; x++)
+        {
+            const u8 rMask = static_cast<u8>(rH[s7_0 + x] | rH[s7_1 + x] | rH[s7_2 + x] | rH[s7_3 + x] | rH[s7_4 + x] | rH[s7_5 + x] | rH[s7_6 + x]);
+            const u8 bMin = std::min(std::min(std::min(bMinH[s7_0 + x], bMinH[s7_1 + x]), std::min(bMinH[s7_2 + x], bMinH[s7_3 + x])),
+                                     std::min(std::min(bMinH[s7_4 + x], bMinH[s7_5 + x]), bMinH[s7_6 + x]));
+            const u8 bMax = std::max(std::max(std::max(bMaxH[s7_0 + x], bMaxH[s7_1 + x]), std::max(bMaxH[s7_2 + x], bMaxH[s7_3 + x])),
+                                     std::max(std::max(bMaxH[s7_4 + x], bMaxH[s7_5 + x]), bMaxH[s7_6 + x]));
+            const u8 gMin = std::min(std::min(gMinH[s7_2 + x], gMinH[s7_3 + x]), gMinH[s7_4 + x]);
+            const u8 gMax = std::max(std::max(gMaxH[s7_2 + x], gMaxH[s7_3 + x]), gMaxH[s7_4 + x]);
+            const u32 flags = (bMin != bMax ? 1u : 0u) | (static_cast<u32>(rMask) << 1) | (gMin != gMax ? 64u : 0u);
+            dst[x] = (dst[x] & 0x00FFFFFFu) | (flags << 24);
+        }
     }
 }
 

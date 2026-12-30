@@ -45,6 +45,8 @@ struct RTexture
     s32 mGroundW;
     s32 mGroundH;
     s32 mGroundLevels;
+    s32 mGroundConst = -1;  // >= 0 when every mask texel has this value
+    u8 mGroundMaskBits = 0; // material classes present in the mask (0..3, 4/6/7, 5/8, 9..12, 13)
 #if defined(GTA2GL_KEEP_TEXTURES)
     std::vector<u32> mCopy; // the last upload
     RMipmaps mMipmaps;
@@ -209,7 +211,7 @@ class GLRenderer : public IRenderer
 
     // Scene programs: the faithful one, then the enhanced one (bloom output, per pixel lighting) and its variants for
     // soft shadows (RS_SHADOW), primitives without per pixel lighting, those no beam reaches, and pure ground-photo tiles
-    // (SCENE_GROUND + SCENE_GROUND_ONLY: no car/sprite FX, ground code stripped from non-ground programs).
+    // split into three tiers (const material, warp-free masked, full ragged-line) with no car/sprite FX.
     enum SceneIndex
     {
         kSceneFaithful,
@@ -217,9 +219,15 @@ class GLRenderer : public IRenderer
         kSceneShadow,
         kSceneUnlit,
         kSceneNoBeam,
-        kSceneEnhancedGround,
-        kSceneUnlitGround,
-        kSceneNoBeamGround,
+        kSceneEnhancedGroundConst,
+        kSceneUnlitGroundConst,
+        kSceneNoBeamGroundConst,
+        kSceneEnhancedGroundPlain,
+        kSceneUnlitGroundPlain,
+        kSceneNoBeamGroundPlain,
+        kSceneEnhancedGroundFull,
+        kSceneUnlitGroundFull,
+        kSceneNoBeamGroundFull,
         kSceneCount
     };
     struct SceneProgram
@@ -228,7 +236,7 @@ class GLRenderer : public IRenderer
         GLint mScale, mOffset, mUseTex, mSampleShift, mSmooth, mAdditive, mPerPixel, mNumLights, mAmbient, mUnlitAmbient;
         GLint mLightGrid, mAoGrid, mAo, mAoDebug;
         // Y2K Madness: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
-        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mHasGround, mNight, mDayReflections, mSpriteSpecular;
+        GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mHasGround, mGroundConst, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
         GLint mSkies, mSkyBlend, mHasWalls; // REFLECTIONS (P22)
         GLint mSunGlint, mEnvTurn; // SUN ON CARS (P19)
@@ -242,6 +250,7 @@ class GLRenderer : public IRenderer
         int mSmoothSet;
         int mSidecarsSet; // the mHas* bits (BatchDraw sidecars) as last set
         int mWetSet; // BatchDraw::mWet as last set
+        int mGroundConstSet; // BatchDraw::mGroundConst as last set
     };
     SceneProgram mScene[kSceneCount] = {};
     // Moves on whenever mStateValid is lost: each program then gets all its uniforms again.
@@ -269,7 +278,17 @@ class GLRenderer : public IRenderer
     s32 mGroundMapW = 0;
     s32 mGroundMapH = 0;
     GLuint mGroundSampler = 0;
-    bool mGroundBound = false;
+    bool mGroundPhotoBound = false;
+    bool mGroundMapBound = false;
+    struct GroundBlock
+    {
+        u8 mFlags; // OR of MarkPlainGround flags across the block (+ bit 0 if B varies, bit 6 if G varies)
+        u8 mBConst;
+        u8 mGConst;
+        u8 mRConst;
+    };
+    std::vector<GroundBlock> mGroundBlocks;
+    bool mGroundHasBlocks = false;
     GLuint mDayEnvId = 0;
     s32 mDayEnvW = 0;
     s32 mDayEnvH = 0;
@@ -367,6 +386,7 @@ class GLRenderer : public IRenderer
         // WET BLOOD (SetWet): the draw's wetness in 32nds (steps of 4) and 64 times (its dryness in 8ths + 1), -1 for none; a change starts a new draw.
         s32 mWet;
         s32 mGlass; // SetGlass
+        s32 mGroundConst; // >= 0 for SCENE_GROUND_CONST resolved material, else -1
     };
     // The sidecars of pTex that the options use, into a draw's mSidecar and mSidecarLevels.
     void Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const;
