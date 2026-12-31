@@ -24,6 +24,7 @@ const s32 kLevels = 8;
 const s32 kDirections = 8; // from +x toward +y, 45 degrees apart
 const s32 kReach = 3;      // blocks
 const s32 kNumTiles = 1024;
+const s32 kStyleTiles = 992;
 const s32 kDx[kDirections] = {1, 1, 0, -1, -1, -1, 0, 1};
 const s32 kDy[kDirections] = {0, 1, 1, 1, 0, -1, -1, -1};
 
@@ -40,9 +41,18 @@ struct Colour
 // is made from its HD tiles, so the two agree.
 Colour TileColour(u16 tile)
 {
+    const Colour zero = {0.0f, 0.0f, 0.0f};
+    if (tile == 0 || tile >= kStyleTiles)
+    {
+        return zero;
+    }
     const u8* pTexels = gGtx_0x106C->get_tile(tile);
     const s16 palette = gGtx_0x106C->GetTruePalette(palette_types_enum::tiles_1, static_cast<s16>(tile));
     const u8* pPalette = gGtx_0x106C->GetPalData(gGtx_0x106C->get_phys_pal(palette));
+    if (!pTexels || !pPalette)
+    {
+        return zero;
+    }
     u32 sum[3] = {0, 0, 0};
     u32 n = 0;
     for (s32 y = 0; y < 64; y += 2)
@@ -153,11 +163,17 @@ void Build(std::vector<u8>* pOut)
                         for (s32 side = 0; side < 2; side++)
                         {
                             const s32 dx = side ? 0 : kDx[k], dy = side ? kDy[k] : 0;
-                            const u16 tile = dx || dy ? WallTile(cx, cy, z, dx, dy) : 0;
-                            if (!tile)
+                            const u16 rawTile = dx || dy ? WallTile(cx, cy, z, dx, dy) : 0;
+                            if (!rawTile)
                             {
                                 continue;
                             }
+                            const s16 mapped = gGtx_0x106C->GetTile(rawTile);
+                            if (mapped <= 0 || mapped >= kStyleTiles)
+                            {
+                                continue;
+                            }
+                            const u16 tile = static_cast<u16>(mapped);
                             if (!known[tile])
                             {
                                 known[tile] = true;
