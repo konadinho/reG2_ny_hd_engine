@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for Y2K Madness (2026-12-15).
 // The video DLL's Vid_* API on top of VidSystem, with an OpenGL ES context on the game's SDL window,
 // and the registration of the built-in render and video DLLs.
 #include "port_platform.hpp"

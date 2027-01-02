@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 #include "ambient_occlusion.hpp"
 #include "Globals.hpp"
 #include "block_face.hpp"

@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for Y2K Madness (2026-12-15).
 #include "frame_loop.hpp"
 #include "Car.hpp"
 #include "Draw.hpp"

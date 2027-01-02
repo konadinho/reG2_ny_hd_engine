@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for Y2K Madness (2026-12-16).
 // Backend interface between the gbh_* layer (render DLL) and the OpenGL core (video DLL).
 // Both sides are built by the same compiler, so a plain virtual interface is safe across the DLLs.
 #pragma once

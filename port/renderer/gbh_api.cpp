@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 // gbh_* render API on top of IRenderer. Logic ported from GTA2Hax d3ddll.cpp; portable C++.
 #include "gbh_api.hpp"
 #include "port_exports.hpp"
@@ -834,7 +834,7 @@ void StampCarMaskOverlay(std::vector<u32>& outPixels, s32 outW, s32 outH, const 
     }
 }
 
-// nyc1999: a car's lamps by delta bit: 5 brake light, 6 headlight, 15 to 20 roof lights, and 22 and 23, which are 5 and 6
+// Y2K Madness: a car's lamps by delta bit: 5 brake light, 6 headlight, 15 to 20 roof lights, and 22 and 23, which are 5 and 6
 // mirrored. Each has its lit picture in sprite_NNNN_dK.png, and what of it glows by night in sprite_NNNN_dK_e.png; without
 // a picture the 8-bit delta is stamped as before.
 const u32 kCarLightBits = 1u << 5 | 1u << 6 | 0x3Fu << 15 | 1u << 22 | 1u << 23;
@@ -2090,7 +2090,7 @@ const u32 FLAG_SOFT_SHADOW = 0x40000000u;
 const u32 FLAG_TINTED = 0x10000000u;
 
 // Grows a sprite quad (corners in the order of increasing u, then v) by its blur radius plus a texel; the corners'
-// largest, where they differ (nyc1999: a sun shadow softer toward its tip).
+// largest, where they differ (Y2K Madness: a sun shadow softer toward its tip).
 void ExpandShadow(Vert* pVerts)
 {
     const f32 du = pVerts[1].u - pVerts[0].u;

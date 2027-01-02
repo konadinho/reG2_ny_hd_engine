@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for Y2K Madness (2026-12-16).
 // Portable OpenGL 3.3 core renderer: logical size offscreen target, batched triangles,
 // a CPU 16-bit surface overlay for direct pixel writes, gamma, present and frame capture.
 // The offscreen target is stored top row first (y down) so edge ties follow D3D's top-left fill rule.
@@ -218,7 +218,7 @@ class GLRenderer : public IRenderer
         GLuint mId;
         GLint mScale, mOffset, mUseTex, mSampleShift, mSmooth, mAdditive, mPerPixel, mNumLights, mAmbient, mUnlitAmbient;
         GLint mLightGrid, mAoGrid, mAo, mAoDebug;
-        // nyc1999: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
+        // Y2K Madness: emissive (P5), gloss (P6), day reflections (P14) and SUN SHADOWS (P15).
         GLint mHasEmissive, mHasGloss, mHasNormal, mHasDayEnv, mNight, mDayReflections, mSpriteSpecular;
         GLint mSun, mSunDir, mSunShade, mSunGrid, mSunDebug;
         GLint mSkies, mSkyBlend, mHasWalls; // REFLECTIONS (P22)
@@ -343,7 +343,7 @@ class GLRenderer : public IRenderer
         s32 mLevels;
         u32 mState;
         s32 mClip; // in mClips
-        // nyc1999: the texture's sidecar masks the options use (emissive, gloss, normal), 0 for none; a change of
+        // Y2K Madness: the texture's sidecar masks the options use (emissive, gloss, normal), 0 for none; a change of
         // them starts a new draw, as textures that share an array may have different ones.
         GLuint mSidecar[3];
         s32 mSidecarLevels[3];

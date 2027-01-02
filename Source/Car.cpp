@@ -9,7 +9,7 @@
 // Port: SHATTERED GLASS, drawn only (HandleCarHitByObject, RepairDamage, the wreck).
 #include "../port/src/glass.hpp"
 #include "../port/src/sports.hpp"
-// Modified for nyc1999 (2026-12-14): optional car light and siren overrides from data/car_lights.ini.
+// Modified for Y2K Madness (2026-12-14): optional car light and siren overrides from data/car_lights.ini.
 #include "../port/src/lights.hpp"
 #endif
 #include "car_shop_event.hpp"
@@ -6606,7 +6606,7 @@ MATCH_FUNC(0x443f30)
 void Car::AttachLight(s32 object_type, s32 argb, s32 x_offset, s32 y_offset)
 {
 #if defined(GTA2_PORT)
-    // Modified for nyc1999 (2026-12-14): optional siren overrides from data/car_lights.ini (port_car_lights_ini).
+    // Modified for Y2K Madness (2026-12-14): optional siren overrides from data/car_lights.ini (port_car_lights_ini).
     Fix16 radius = kFpOneAndHalf_6772AC;
     u8 intensity = 200;
     PortLights::OverrideSirenLight(this, object_type, argb, x_offset, y_offset, radius, intensity);

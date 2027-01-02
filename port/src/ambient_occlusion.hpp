@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 // Ambient occlusion from the map's blocks: how much of each block is solid, handed to the renderer, which
 // darkens the ambient light in corners and at the foot of walls (AMBIENT OCCLUSION setting).
 #pragma once

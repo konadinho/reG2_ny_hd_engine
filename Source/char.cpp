@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for Y2K Madness (2026-12-15).
 #define FIX16_POINT_ZERO kFP16Zero_6FD9E4
 #include "ped_death_cause.hpp"
 #include "ped_jump_over_mode.hpp"

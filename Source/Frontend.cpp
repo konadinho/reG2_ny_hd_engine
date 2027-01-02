@@ -1475,7 +1475,7 @@ void Frontend::DrawCredits()
     for (Fix16 y = mCreditsYpos; y < 480 && credit_idx < 600; credit_idx++, y += mCredits.mLines[credit_idx].mYGap)
     {
 #if defined(GTA2_PORT)
-        if (PortSettings::NycArt() && y < 170)
+        if (PortSettings::Y2kArt() && y < 170)
         {
             continue;
         }

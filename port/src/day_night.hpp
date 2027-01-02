@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 // LIGHTING's DAY-NIGHT CYCLE: the hour from the level's ticks, the NOON look by day and the level's own
 // (DUSK) ambient by night, the lights fading in at dusk and out at dawn, and a slight tint.
 #pragma once

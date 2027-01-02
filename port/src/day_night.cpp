@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 #include "day_night.hpp"
 #include "explored.hpp"
 #include "saves.hpp"

@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 // The settings both option menus show (frontend pages and in-game pause menu): their names, the
 // text of their values, and changing them (stored in the registry, applied at once where possible).
 #pragma once
@@ -67,27 +67,27 @@ enum Id
     kGibs,
     kGibsByCars,
     kWetBlood,
-    // NYC1999 LOOK and NYC1999 EFFECTS: the mod's own changes. kNycLook and kNycDusk set several keys at once.
-    kNycLook,
-    kNycHdTextures,
-    kNycGlowWindows,
-    kNycWindowLight,
-    kNycCarGloss,
-    kNycDayReflections,
-    kNycCarLights,
-    kNycSmoothWalking,
-    kNycDusk,
-    kNycLampFalloff,
-    kNycSunStrength,
-    kNycSeason,
-    kNycMinimap,
-    kNycCarNameBottom,
-    kNycBriefBackdrop,
-    kNycLampMirror, // not built yet: in no page without GTA2_NYC_LAMP_MIRROR
-    kNycSunOnCars,  // the sun's highlight on cars
-    kNycArt,        // the mod's files in data\nyc1999 (compat/src/crt.cpp)
+    // Y2K MADNESS LOOK and Y2K MADNESS EFFECTS: the mod's own changes. kY2kLook and kY2kDusk set several keys at once.
+    kY2kLook,
+    kY2kHdTextures,
+    kY2kGlowWindows,
+    kY2kWindowLight,
+    kY2kCarGloss,
+    kY2kDayReflections,
+    kY2kCarLights,
+    kY2kSmoothWalking,
+    kY2kDusk,
+    kY2kLampFalloff,
+    kY2kSunStrength,
+    kY2kSeason,
+    kY2kMinimap,
+    kY2kCarNameBottom,
+    kY2kBriefBackdrop,
+    kY2kLampMirror, // not built yet: in no page without GTA2_Y2K_LAMP_MIRROR
+    kY2kSunOnCars,  // the sun's highlight on cars
+    kY2kArt,        // the mod's files in data\y2k_madness (compat/src/crt.cpp)
     kBloodSkids,    // tyres carry blood, and slides through it paint the road (blood_effects.hpp)
-    kNycGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
+    kY2kGroundSet,  // which set of HD ground tiles: the new one or the previous one (data\hires_prev)
     kGoreLevel,     // how much more blood than the game's, 0 to 3 (gore.hpp)
     kWetLook,       // how strong WET BLOOD's sheen is, 0 to 100
     kShatteredGlass, // shot car windows crack, then shatter (glass.hpp)
@@ -103,9 +103,9 @@ enum Id
     kViewGroup,
     kHudGroup,
     kTouchGroup,
-    kNycArtGroup,
-    kNycLightGroup,
-    kNycEffectsGroup,
+    kY2kArtGroup,
+    kY2kLightGroup,
+    kY2kEffectsGroup,
     kGroupsEnd,
 };
 
@@ -118,10 +118,10 @@ extern const Id kDisplaySettings[];
 extern const s32 kNumDisplaySettings;
 extern const Id kSoundSettings[];
 extern const s32 kNumSoundSettings;
-extern const Id kNycLookSettings[];
-extern const s32 kNumNycLookSettings;
-extern const Id kNycEffectsSettings[];
-extern const s32 kNumNycEffectsSettings;
+extern const Id kY2kLookSettings[];
+extern const s32 kNumY2kLookSettings;
+extern const Id kY2kEffectsSettings[];
+extern const s32 kNumY2kEffectsSettings;
 
 // The port's menu texts in the language of the loaded text table, from their English text.
 const wchar_t* Translate(const wchar_t* pEnglish);
@@ -148,13 +148,13 @@ Id Requirement(Id id);
 // False while the setting's requirement is off: the menu shows it greyed and doesn't change it, and its
 // stored value is kept.
 bool Enabled(Id id);
-// The line saying which file of the mod an NYC1999 setting lacks, which greys it; NULL if it lacks none.
+// The line saying which file of the mod an Y2K Madness setting lacks, which greys it; NULL if it lacks none.
 const wchar_t* Missing(Id id);
-// HUD's CAR NAME AT BOTTOM and BRIEF BACKDROP, and the minimap's NYC1999 art.
-bool NycCarNameBottom();
-bool NycBriefBackdrop();
-bool NycMinimap();
-bool NycArt();
+// HUD's CAR NAME AT BOTTOM and BRIEF BACKDROP, and the minimap's Y2K Madness art.
+bool Y2kCarNameBottom();
+bool Y2kBriefBackdrop();
+bool Y2kMinimap();
+bool Y2kArt();
 // Changing the language reloads the text table and lays the frontend's or the HUD's texts out again.
 void Change(Id id, s32 delta);
 

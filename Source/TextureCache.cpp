@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for Y2K Madness (2026-12-14).
 #include "TextureCache.hpp"
 #include "Function.hpp"
 #include "Globals.hpp"

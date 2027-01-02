@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for Y2K Madness (2026-12-16).
 #include "gl_renderer.hpp"
 #include <algorithm>
 #include <math.h>
@@ -345,7 +345,7 @@ const char* kSceneFS =
     "    }\n"
     "    return 1.0 - uAo * occ;\n"
     "}\n"
-    // nyc1999: the sun's colour, #FFC890 at its lowest (12 degrees), #FFF4E0 at noon.
+    // Y2K Madness: the sun's colour, #FFC890 at its lowest (12 degrees), #FFF4E0 at noon.
     "vec3 SunColour()\n"
     "{\n"
     "    return mix(vec3(1.0, 0.784, 0.565), vec3(1.0, 0.957, 0.878), smoothstep(0.21, 0.70, uSunDir.z));\n"
@@ -429,7 +429,7 @@ const char* kSceneFS =
     // a ray that only grazes a roof's edge or a wall's corner shades a little, so the shade's edges are soft, the more so
     // the further the block that casts it. In the pixel's own column only a run wholly above it counts (a bridge), so
     // roofs, streets and walls do not shade themselves. The walk ends 8 blocks out or above the highest block.
-    // lift (nyc1999): how far above its flat quad the ground is read, for a sprite's shadow.
+    // lift (Y2K Madness): how far above its flat quad the ground is read, for a sprite's shadow.
     "float SunLight(vec3 dx, vec3 dy, float lift)\n"
     "{\n"
     "    vec3 n = cross(dx, dy);\n"
@@ -467,7 +467,7 @@ const char* kSceneFS =
     "{\n"
     "    vec3 worldDx = vec3(0.0);\n"
     "    vec3 worldDy = vec3(0.0);\n"
-    // Occlusion's blend reads them, and (nyc1999) SunLight's normal and the gloss and normal masks' tangents; vFace is
+    // Occlusion's blend reads them, and (Y2K Madness) SunLight's normal and the gloss and normal masks' tangents; vFace is
     // the same over the primitive and the others uniform, so its quads all take this or not.
     "    if (vFace < 0.5 || uSun > 0.0 || uHasGloss != 0 || uHasNormal != 0)\n"
     "    {\n"
@@ -832,7 +832,7 @@ const s32 kDayEnvUnit = 10;
 // SUN SHADOWS: the map's blocks (SetSunVolume).
 const s32 kSunUnit = 11;
 const s32 kLightIndexWidth = 1024;
-// The soft shadow mask's unit in the final pass (kComposeFS). nyc1999: 12, past the scene program's units 0 to 11, so
+// The soft shadow mask's unit in the final pass (kComposeFS). Y2K Madness: 12, past the scene program's units 0 to 11, so
 // that the mask (the scene target's attachment 2) is never left bound on a unit the scene program samples.
 const s32 kComposeShadowUnit = 12;
 // REFLECTIONS set to FULL (UploadSkies, SetWalls).
@@ -1727,7 +1727,7 @@ RTexture* GLRenderer::CreateTexture()
     pTex->mWidth = 0;
     pTex->mHeight = 0;
     pTex->mLevels = 1;
-    // nyc1999: no sidecar masks yet (RTexture is plain data, so new leaves them undefined).
+    // Y2K Madness: no sidecar masks yet (RTexture is plain data, so new leaves them undefined).
     pTex->mEmissiveId = pTex->mGlossId = pTex->mNormalId = 0;
     pTex->mEmissiveW = pTex->mEmissiveH = pTex->mGlossW = pTex->mGlossH = pTex->mNormalW = pTex->mNormalH = 0;
     pTex->mEmissiveLevels = pTex->mGlossLevels = pTex->mNormalLevels = 1;
@@ -1974,7 +1974,7 @@ void GLRenderer::CopyStagedTextures()
     mStages.clear();
 }
 
-// nyc1999: a sidecar mask (UploadSidecar) or the day reflections' sky (UploadEnvMap) is a plain 2D texture of its own,
+// Y2K Madness: a sidecar mask (UploadSidecar) or the day reflections' sky (UploadEnvMap) is a plain 2D texture of its own,
 // not pooled in the arrays; bound on the active unit, which the caller leaves at 0.
 void GLRenderer::UploadTexture2D(GLuint* pId, s32* pW, s32* pH, s32* pLevels, s32 width, s32 height, const u32* pRgba, RMipmaps mipmaps)
 {
@@ -2657,7 +2657,7 @@ void GLRenderer::ApplyState(u32 state, int smooth)
         gl.glUniform1f(sp.mAo, mAoStrength);
         gl.glUniform1i(sp.mAoDebug, sAoDebug && atoi(sAoDebug) ? 1 : 0);
         gl.glUniform3f(sp.mAoGrid, (f32)mAoGrid[0], (f32)mAoGrid[1], (f32)mAoGrid[2]);
-        // nyc1999: SetLights, SetOptions, SetSun and SetSunVolume all clear mStateValid.
+        // Y2K Madness: SetLights, SetOptions, SetSun and SetSunVolume all clear mStateValid.
         gl.glUniform1f(sp.mNight, mNight);
         const bool full = mOptions.mFullReflections && mSkyTex;
         gl.glUniform1i(sp.mDayReflections, full ? 2 : mOptions.mDayReflections ? 1 : 0);
@@ -2808,7 +2808,7 @@ void GLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex,
     }
 }
 
-// nyc1999: the masks Flush binds for pTex: emissive with EMISSIVE, gloss with SPRITE SPECULAR, DAY REFLECTIONS or SUN ON
+// Y2K Madness: the masks Flush binds for pTex: emissive with EMISSIVE, gloss with SPRITE SPECULAR, DAY REFLECTIONS or SUN ON
 // CARS, normal with the last two; all 0 with the options off, so draws then split as upstream's.
 void GLRenderer::Sidecars(const RTexture* pTex, GLuint* pIds, s32* pLevels) const
 {
@@ -2908,7 +2908,7 @@ void GLRenderer::Flush()
         ApplyState(mipmap ? state | kStateMipmap : state, smooth);
         if (enhanced && program != kSceneShadow)
         {
-            // nyc1999: the texture's sidecar masks (Sidecars) on their units, and the day reflections' sky with a normal
+            // Y2K Madness: the texture's sidecar masks (Sidecars) on their units, and the day reflections' sky with a normal
             // mask; the shader's uHas* say which.
             SceneProgram& sp = mScene[program];
             const GLuint envId = d.mSidecar[2] ? mDayEnvId : 0;

@@ -1,4 +1,4 @@
-// SPORTS CARS (nyc1999 P24): twenty extra car models, 88 to 107, a pack of ten in each district's style. Their sprites
+// SPORTS CARS (Y2K Madness P24): twenty extra car models, 88 to 107, a pack of ten in each district's style. Their sprites
 // follow the style's last sprite, their handling is data\sports.gci, and they join the traffic only with the setting on.
 #pragma once
 

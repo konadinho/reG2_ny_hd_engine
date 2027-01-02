@@ -56,8 +56,8 @@ enum Page
     kDisplayPage,
     kSoundPage,
     kControlsPage,
-    kNycLookPage,
-    kNycEffectsPage,
+    kY2kLookPage,
+    kY2kEffectsPage,
     kStatsPage,
     kTranscriptPage,
     kMapPage,
@@ -269,7 +269,7 @@ s32 Items(Page page, Item* pItems)
                 pItems[n++] = Item{kGoTo, kLoadPage, false};
             }
 #if defined(GTA2_PORT_SDL)
-            for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kNycEffectsPage; page++)
+            for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kY2kEffectsPage; page++)
 #else
             for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kControlsPage; page++)
 #endif
@@ -286,10 +286,10 @@ s32 Items(Page page, Item* pItems)
             return SettingsPage(pItems, PortSettings::kDisplaySettings, PortSettings::kNumDisplaySettings);
         case kSoundPage:
             return SettingsPage(pItems, PortSettings::kSoundSettings, PortSettings::kNumSoundSettings);
-        case kNycLookPage:
-            return SettingsPage(pItems, PortSettings::kNycLookSettings, PortSettings::kNumNycLookSettings);
-        case kNycEffectsPage:
-            return SettingsPage(pItems, PortSettings::kNycEffectsSettings, PortSettings::kNumNycEffectsSettings);
+        case kY2kLookPage:
+            return SettingsPage(pItems, PortSettings::kY2kLookSettings, PortSettings::kNumY2kLookSettings);
+        case kY2kEffectsPage:
+            return SettingsPage(pItems, PortSettings::kY2kEffectsSettings, PortSettings::kNumY2kEffectsSettings);
         case kStatsPage:
         case kTranscriptPage:
         case kPlayersPage:
@@ -796,8 +796,8 @@ bool OffInNetworkGame(const Item& item)
     return sNetwork && item.mKind == kSetting &&
         (id == PortSettings::kControls || id == PortSettings::kZoom || id == PortSettings::kCarZoom || id == PortSettings::kCarCamera ||
          id == PortSettings::kMinimap || need == PortSettings::kControls || need == PortSettings::kMinimap ||
-         id == PortSettings::kGibs || id == PortSettings::kGibsByCars || id == PortSettings::kNycDusk || id == PortSettings::kNycSeason ||
-         id == PortSettings::kSunShadows || id == PortSettings::kNycSunStrength || id == PortSettings::kSpriteSunShadows ||
+         id == PortSettings::kGibs || id == PortSettings::kGibsByCars || id == PortSettings::kY2kDusk || id == PortSettings::kY2kSeason ||
+         id == PortSettings::kSunShadows || id == PortSettings::kY2kSunStrength || id == PortSettings::kSpriteSunShadows ||
          id == PortSettings::kSportsCars);
 }
 
@@ -829,8 +829,8 @@ void DrawRequirement(const Item& item, f32 x, f32 y)
         return;
     }
     PortSettings::Id requirement = PortSettings::Requirement(id);
-    // The one to turn on first: an NYC1999 setting's requirement may be greyed itself.
-    while (id > PortSettings::kNycLook && PortSettings::Requirement(requirement) != PortSettings::kCount && !PortSettings::Enabled(requirement))
+    // The one to turn on first: an Y2K Madness setting's requirement may be greyed itself.
+    while (id > PortSettings::kY2kLook && PortSettings::Requirement(requirement) != PortSettings::kCount && !PortSettings::Enabled(requirement))
     {
         requirement = PortSettings::Requirement(requirement);
     }
@@ -1104,15 +1104,15 @@ const f32 kGta2LogoTop = 53;
 const f32 kGta2LogoRight = 494;
 const f32 kGta2LogoBottom = 144;
 // The same with the "Y2K MADNESS" lettering Y2K MADNESS ART's picture has under the logo.
-const f32 kNycLogoTop = 32;
-const f32 kNycLogoBottom = 170;
+const f32 kY2kLogoTop = 32;
+const f32 kY2kLogoBottom = 170;
 // The statistics' rows, from one's top to the next.
 const f32 kStatStep = 24;
 
 // The frontend's settings and CONTROLS pages cover the logo, for room.
 bool HidesLogo()
 {
-    return !port_GameRunning() && sPage >= kGamePage && sPage <= kNycEffectsPage;
+    return !port_GameRunning() && sPage >= kGamePage && sPage <= kY2kEffectsPage;
 }
 
 f32 ListTop()
@@ -2046,16 +2046,16 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
     {
         Rect(layout.mPanelLeft, kGamePanelTop, layout.mPanelRight, hintsY + kGameListTop - kGamePanelTop, 0);
     }
-    // The title screen's picture stays the one loaded: once NYC1999 ART's, its lettering stays covered.
-    static bool sNycPicture;
-    sNycPicture = sNycPicture || PortSettings::NycArt();
-    if (sNycPicture && !port_GameRunning() && sPage == kSavesPage)
+    // The title screen's picture stays the one loaded: once Y2K MADNESS ART's, its lettering stays covered.
+    static bool sY2kPicture;
+    sY2kPicture = sY2kPicture || PortSettings::Y2kArt();
+    if (sY2kPicture && !port_GameRunning() && sPage == kSavesPage)
     {
-        Rect(kGta2LogoLeft, kGta2LogoBottom, kGta2LogoRight, kNycLogoBottom, 0); // the city tabs are there
+        Rect(kGta2LogoLeft, kGta2LogoBottom, kGta2LogoRight, kY2kLogoBottom, 0); // the city tabs are there
     }
     if (HidesLogo())
     {
-        Rect(kGta2LogoLeft, sNycPicture ? kNycLogoTop : kGta2LogoTop, kGta2LogoRight, sNycPicture ? kNycLogoBottom : kGta2LogoBottom, 0);
+        Rect(kGta2LogoLeft, sY2kPicture ? kY2kLogoTop : kGta2LogoTop, kGta2LogoRight, sY2kPicture ? kY2kLogoBottom : kGta2LogoBottom, 0);
     }
     for (s32 c = 0; c < layout.mColumns && layout.mControls; c++)
     {

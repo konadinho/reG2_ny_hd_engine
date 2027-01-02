@@ -176,16 +176,16 @@ bool EnableMovieOnce()
     return true;
 }
 
-// The NYC 1999 settings on, once per profile (port_nyc1999_default). Only a setting the profile does not hold yet
+// The Y2K Madness settings on, once per profile (port_y2k_madness_default). Only a setting the profile does not hold yet
 // is set, so a value chosen before stays, and one switched off afterwards stays off. True if it changed the settings.
-bool EnableNycOnce()
+bool EnableY2kOnce()
 {
     Key& screen = GetKey("HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen");
-    if (screen.mValues.count("port_nyc1999_default"))
+    if (screen.mValues.count("port_y2k_madness_default"))
     {
         return false;
     }
-    static const char* const kOn[] = {"mod_nyc1999_art",        "port_car_lights_ini",   "gl_lamp_hemisphere", "gl_hires_textures",
+    static const char* const kOn[] = {"mod_y2k_madness_art",        "port_car_lights_ini",   "gl_lamp_hemisphere", "gl_hires_textures",
                                       "gl_emissive",            "gl_emissive_lights",    "gl_sprite_specular", "gl_day_reflections",
                                       "gl_ped_inbetweens",      "port_minimap_custom",   "hud_carname_bottom", "hud_brief_backdrop",
                                       "gl_sun_shadows",         "gl_sprite_sun_shadows", "gibs",               "gibs_car",
@@ -207,7 +207,7 @@ bool EnableNycOnce()
         static const char kTint[] = "0.92,0.96,1.08";
         SetValue(screen, "day_night_tint", REG_SZ, kTint, sizeof(kTint));
     }
-    SetValue(screen, "port_nyc1999_default", REG_DWORD, &on, 4);
+    SetValue(screen, "port_y2k_madness_default", REG_DWORD, &on, 4);
     return true;
 }
 
@@ -290,7 +290,7 @@ void Load()
     {
         SetDefaults();
         EnableMovieOnce();
-        EnableNycOnce();
+        EnableY2kOnce();
         ChooseLanguage();
         Save();
         return;
@@ -352,7 +352,7 @@ void Load()
         }
     }
     fclose(f);
-    if (SetDefaults() | EnableMovieOnce() | EnableNycOnce() | ChooseLanguage())
+    if (SetDefaults() | EnableMovieOnce() | EnableY2kOnce() | ChooseLanguage())
     {
         Save();
     }
@@ -400,7 +400,7 @@ void SaveUnsaved()
 }
 } // namespace
 
-// NYC1999 ART, for crt.cpp's file opening: read here, not through the Win32 calls the game makes.
+// Y2K MADNESS ART, for crt.cpp's file opening: read here, not through the Win32 calls the game makes.
 bool port_ModArtOn()
 {
     Load();
@@ -409,7 +409,7 @@ bool port_ModArtOn()
     {
         return false;
     }
-    const auto value = key->second.mValues.find("mod_nyc1999_art");
+    const auto value = key->second.mValues.find("mod_y2k_madness_art");
     if (value == key->second.mValues.end())
     {
         return false;

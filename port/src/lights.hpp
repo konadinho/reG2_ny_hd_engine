@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for Y2K Madness (2026-12-14).
 // The port's lights among the game's, with the dusk lighting: car headlights (CAR HEADLIGHTS), and brake
 // lights, explosions, fires, burning peds, flamethrowers, electro gun arcs, rockets and muzzle flashes
 // (LIGHT EFFECTS), where the game has none of its own.

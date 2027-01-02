@@ -679,7 +679,7 @@ void Draw()
     v.mAlpha = !top && !placed && gHud_2B00->mBrief.mCurrBriefs && frameLeft + width * v.mUi > briefLeft ? 0.3f : 1.0f;
 
     v.mLens = ScreenLens();
-    // NYC1999 MINIMAP switched in a game: its art read again (a no-op while the setting is as at the last load).
+    // Y2K MADNESS MINIMAP switched in a game: its art read again (a no-op while the setting is as at the last load).
     Load();
     if (!skin.mRound)
     {

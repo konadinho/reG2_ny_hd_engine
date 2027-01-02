@@ -2372,7 +2372,7 @@ void Hud_Brief::StartCurrentBrief()
 // https://decomp.me/scratch/exFU8
 MATCH_FUNC(0x5d3b80)
 #if defined(GTA2_PORT)
-// Port (nyc1999): solid/alpha rectangle in 640x480 HUD layout space using active PortUiX/PortUiY anchor.
+// Port (Y2K Madness): solid/alpha rectangle in 640x480 HUD layout space using active PortUiX/PortUiY anchor.
 static void DrawHudUiQuad(f32 x0, f32 y0, f32 x1, f32 y1, u32 argb)
 {
     const f32 sx0 = UI_X(Fix16(x0)).ToFloat();
@@ -2410,7 +2410,7 @@ void Hud_Brief::DrawBrief()
         PortUiCentred centred;
         if (!PortPauseMenu::IsDrawingStats())
         {
-            if (PortSettings::NycBriefBackdrop())
+            if (PortSettings::Y2kBriefBackdrop())
             {
                 const f32 firstY = static_cast<f32>(480 - GetLineSpacingFromFontType_5D7700_inlined(gBriefFont) * mNumLines);
                 const s32 maxW = Frontend::GetMaxTextWidth(mStr, gBriefFont);
@@ -2664,7 +2664,7 @@ void Hud_CarName::DrawCarName()
     {
 #if defined(GTA2_PORT)
         s32 draw_y = mYpos;
-        const bool bottomActive = PortSettings::NycCarNameBottom() && !PortPauseMenu::IsDrawingStats();
+        const bool bottomActive = PortSettings::Y2kCarNameBottom() && !PortPauseMenu::IsDrawingStats();
         if (bottomActive)
         {
             s32 target_y = 457;

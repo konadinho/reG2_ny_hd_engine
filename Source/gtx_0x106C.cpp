@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-14).
+// Modified for Y2K Madness (2026-12-14).
 #include "gtx_0x106C.hpp"
 #include "Frontend.hpp" // for the gFrontend*Font globals
 #include "Function.hpp"

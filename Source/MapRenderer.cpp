@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-16).
+// Modified for Y2K Madness (2026-12-16).
 #include "MapRenderer.hpp"
 #include "Camera.hpp"
 #if defined(GTA2_PORT)

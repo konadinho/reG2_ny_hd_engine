@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-17).
+// Modified for Y2K Madness (2026-12-17).
 #include "settings.hpp"
 #include <stdlib.h>
 #include "frame_loop.hpp"
@@ -107,27 +107,27 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume};
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
-// The NYC1999 pages: without SDL there is nothing of the mod to set, and no menu line leads to them.
-const Id kNycLookSettings[] = {kNycLook,
-                               kNycArtGroup, kNycArt, kNycHdTextures, kNycGroundSet, kNycGlowWindows, kNycWindowLight, kNycCarGloss, kNycDayReflections,
-                               kNycSunOnCars,
-                               kNycCarLights, kNycSmoothWalking,
-                               kHudGroup, kNycMinimap, kNycCarNameBottom, kNycBriefBackdrop};
-const s32 kNumNycLookSettings = sizeof(kNycLookSettings) / sizeof(kNycLookSettings[0]);
-const Id kNycEffectsSettings[] = {kNycLightGroup, kNycDusk, kNycLampFalloff,
-#if defined(GTA2_NYC_LAMP_MIRROR)
-                                  kNycLampMirror,
+// The Y2K Madness pages: without SDL there is nothing of the mod to set, and no menu line leads to them.
+const Id kY2kLookSettings[] = {kY2kLook,
+                               kY2kArtGroup, kY2kArt, kY2kHdTextures, kY2kGroundSet, kY2kGlowWindows, kY2kWindowLight, kY2kCarGloss, kY2kDayReflections,
+                               kY2kSunOnCars,
+                               kY2kCarLights, kY2kSmoothWalking,
+                               kHudGroup, kY2kMinimap, kY2kCarNameBottom, kY2kBriefBackdrop};
+const s32 kNumY2kLookSettings = sizeof(kY2kLookSettings) / sizeof(kY2kLookSettings[0]);
+const Id kY2kEffectsSettings[] = {kY2kLightGroup, kY2kDusk, kY2kLampFalloff,
+#if defined(GTA2_Y2K_LAMP_MIRROR)
+                                  kY2kLampMirror,
 #endif
-                                  kSunShadows, kNycSunStrength, kNycSeason, kSpriteSunShadows,
-                                  kNycEffectsGroup, kGibs, kGibsByCars, kGoreLevel, kBloodSkids, kWetBlood, kWetLook, kShatteredGlass, kSportsCars};
-const s32 kNumNycEffectsSettings = sizeof(kNycEffectsSettings) / sizeof(kNycEffectsSettings[0]);
+                                  kSunShadows, kY2kSunStrength, kY2kSeason, kSpriteSunShadows,
+                                  kY2kEffectsGroup, kGibs, kGibsByCars, kGoreLevel, kBloodSkids, kWetBlood, kWetLook, kShatteredGlass, kSportsCars};
+const s32 kNumY2kEffectsSettings = sizeof(kY2kEffectsSettings) / sizeof(kY2kEffectsSettings[0]);
 
 namespace
 {
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"Y2K MADNESS LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"NYC DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"Y2K MADNESS MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"Y2K MADNESS ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL", L"WET LOOK", L"SHATTERED GLASS", L"SPORTS CARS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"SUN SHADOWS", L"SHADOWS FOLLOW SUN", L"GIBS", L"GIBS BY CARS", L"WET BLOOD", L"Y2K MADNESS LOOK", L"HD TEXTURES", L"GLOWING WINDOWS", L"WINDOW LIGHT", L"CAR GLOSS", L"REFLECTIONS", L"CAR LIGHTS", L"SMOOTH WALKING", L"Y2K DUSK", L"LAMP FALLOFF", L"SUN STRENGTH", L"SEASON", L"Y2K MADNESS MINIMAP", L"CAR NAME AT BOTTOM", L"BRIEF BACKDROP", L"LAMP MIRROR", L"SUN ON CARS", L"Y2K MADNESS ART", L"BLOOD SKIDS", L"HD GROUND", L"GORE LEVEL", L"WET LOOK", L"SHATTERED GLASS", L"SPORTS CARS"};
 const wchar_t* const kReflections[] = {L"OFF", L"CLASSIC", L"FULL"};
 const wchar_t* const kSportsLevels[] = {L"OFF", L"RARE", L"NORMAL", L"MANY"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ART", L"LIGHT", L"EFFECTS"};
@@ -813,41 +813,41 @@ const char* ScreenName(Id id)
             return "port_car_zoom";
         case kAspectRatio:
             return "port_aspect_ratio";
-        case kNycHdTextures:
+        case kY2kHdTextures:
             return "gl_hires_textures";
-        case kNycGlowWindows:
+        case kY2kGlowWindows:
             return "gl_emissive";
-        case kNycWindowLight:
+        case kY2kWindowLight:
             return "gl_emissive_lights";
-        case kNycCarGloss:
+        case kY2kCarGloss:
             return "gl_sprite_specular";
-        case kNycDayReflections:
+        case kY2kDayReflections:
             return "gl_reflections_mode";
-        case kNycCarLights:
+        case kY2kCarLights:
             return "port_car_lights_ini";
-        case kNycSmoothWalking:
+        case kY2kSmoothWalking:
             return "gl_ped_inbetweens";
-        case kNycLampFalloff:
+        case kY2kLampFalloff:
             return "gl_lamp_hemisphere";
-        case kNycSunStrength:
+        case kY2kSunStrength:
             return "gl_sun_strength";
-        case kNycSeason:
+        case kY2kSeason:
             return "gl_sun_day_of_year";
-        case kNycMinimap:
+        case kY2kMinimap:
             return "port_minimap_custom";
-        case kNycCarNameBottom:
+        case kY2kCarNameBottom:
             return "hud_carname_bottom";
-        case kNycBriefBackdrop:
+        case kY2kBriefBackdrop:
             return "hud_brief_backdrop";
-        case kNycLampMirror:
+        case kY2kLampMirror:
             return "gl_lamp_mirror";
-        case kNycSunOnCars:
+        case kY2kSunOnCars:
             return "gl_sun_glint";
-        case kNycArt:
-            return "mod_nyc1999_art";
+        case kY2kArt:
+            return "mod_y2k_madness_art";
         case kBloodSkids:
             return "gl_blood_skids";
-        case kNycGroundSet:
+        case kY2kGroundSet:
             return "gl_hires_ground_set";
         case kShatteredGlass:
             return "gl_shattered_glass";
@@ -911,11 +911,11 @@ s32 ScreenDefault(Id id)
         return 1;
     }
     // As day_night.cpp's.
-    if (id == kNycSunStrength)
+    if (id == kY2kSunStrength)
     {
         return 45;
     }
-    if (id == kNycSeason)
+    if (id == kY2kSeason)
     {
         return 266;
     }
@@ -956,14 +956,14 @@ s32 Screen(Id id)
 
 const s32 kMaxBloom = 5;
 
-// The mod's values, from data\nyc1999\profile.ini (scripts\apply_engine_profile.ps1 reads the same file): the registry
-// keys of [nyc1999] with the look's values, and those of [off] with the values that leave the game as without the mod.
+// The mod's values, from data\y2k_madness\profile.ini (scripts\apply_engine_profile.ps1 reads the same file): the registry
+// keys of [y2k_madness] with the look's values, and those of [off] with the values that leave the game as without the mod.
 struct ProfileValue
 {
     char mKey[32];
     char mValue[32];
     bool mText; // a string in quotes, else a number
-    bool mOn;   // of [nyc1999]
+    bool mOn;   // of [y2k_madness]
 };
 
 const std::vector<ProfileValue>& Profile()
@@ -975,7 +975,7 @@ const std::vector<ProfileValue>& Profile()
         return sProfile;
     }
     sRead = true;
-    FILE* pFile = fopen("data\\nyc1999\\profile.ini", "rb");
+    FILE* pFile = fopen("data\\y2k_madness\\profile.ini", "rb");
     if (!pFile)
     {
         return sProfile;
@@ -988,7 +988,7 @@ const std::vector<ProfileValue>& Profile()
         char rest[64];
         if (line[0] == '[')
         {
-            section = !strncmp(line, "[nyc1999]", 9) ? 1 : (!strncmp(line, "[off]", 5) ? 0 : -1);
+            section = !strncmp(line, "[y2k_madness]", 13) ? 1 : (!strncmp(line, "[off]", 5) ? 0 : -1);
         }
         else if (section >= 0 && line[0] != ';' && sscanf(line, " %31[a-z0-9_] = %63[^\r\n]", value.mKey, rest) == 2)
         {
@@ -1030,7 +1030,7 @@ bool ProfileMatches(const ProfileValue& value)
     // A setting of the menus reads as they show it, with its own default.
     for (s32 id = 0; id < kCount; id++)
     {
-        if (id != kNycLook && id != kNycDusk && !strcmp(ScreenName(static_cast<Id>(id)), value.mKey))
+        if (id != kY2kLook && id != kY2kDusk && !strcmp(ScreenName(static_cast<Id>(id)), value.mKey))
         {
             return Screen(static_cast<Id>(id)) == atoi(value.mValue);
         }
@@ -1055,22 +1055,22 @@ void ProfileWrite(const ProfileValue& value)
     }
 }
 
-// The keys NYC DUSK sets: the dusk's hours and the night's tint.
+// The keys Y2K DUSK sets: the dusk's hours and the night's tint.
 bool DuskKey(const char* pKey)
 {
     return !strncmp(pKey, "day_", 4);
 }
 
-enum NycState
+enum Y2kState
 {
-    kNycOff,
-    kNycOn,
-    kNycCustom,
+    kY2kOff,
+    kY2kOn,
+    kY2kCustom,
 };
-const wchar_t* const kNycStateNames[] = {L"OFF", L"ON", L"CUSTOM"};
+const wchar_t* const kY2kStateNames[] = {L"OFF", L"ON", L"CUSTOM"};
 
-// Whether the registry has the profile's values of NYC1999 LOOK (all keys) or NYC DUSK (the dusk's).
-NycState CurrentNyc(Id id)
+// Whether the registry has the profile's values of Y2K MADNESS LOOK (all keys) or Y2K DUSK (the dusk's).
+Y2kState CurrentY2k(Id id)
 {
     for (s32 on = 1; on >= 0; on--)
     {
@@ -1078,7 +1078,7 @@ NycState CurrentNyc(Id id)
         bool matches = true;
         for (const ProfileValue& value : Profile())
         {
-            if (value.mOn == (on != 0) && (id == kNycLook || DuskKey(value.mKey)))
+            if (value.mOn == (on != 0) && (id == kY2kLook || DuskKey(value.mKey)))
             {
                 found++;
                 matches = matches && ProfileMatches(value);
@@ -1086,20 +1086,20 @@ NycState CurrentNyc(Id id)
         }
         if (found && matches)
         {
-            return on ? kNycOn : kNycOff;
+            return on ? kY2kOn : kY2kOff;
         }
     }
-    return kNycCustom;
+    return kY2kCustom;
 }
 
 // Left of CUSTOM is OFF and right of it ON; the two are each other's next.
-void ChangeNyc(Id id, s32 delta)
+void ChangeY2k(Id id, s32 delta)
 {
-    const NycState current = CurrentNyc(id);
-    const bool on = current == kNycCustom ? delta > 0 : current == kNycOff;
+    const Y2kState current = CurrentY2k(id);
+    const bool on = current == kY2kCustom ? delta > 0 : current == kY2kOff;
     for (const ProfileValue& value : Profile())
     {
-        if (value.mOn == on && (id == kNycLook || DuskKey(value.mKey)))
+        if (value.mOn == on && (id == kY2kLook || DuskKey(value.mKey)))
         {
             ProfileWrite(value);
         }
@@ -1109,7 +1109,7 @@ void ChangeNyc(Id id, s32 delta)
 // REFLECTIONS: gl_reflections_mode, or CLASSIC where only the older gl_day_reflections is on.
 s32 ReflectionsMode()
 {
-    const s32 mode = Clamp(Screen(kNycDayReflections), 0, 2);
+    const s32 mode = Clamp(Screen(kY2kDayReflections), 0, 2);
     return mode ? mode : (gRegistry.Get_Screen_Setting("gl_day_reflections", 0) != 0 ? 1 : 0);
 }
 
@@ -1129,12 +1129,12 @@ const wchar_t* const kMonths[] = {L"JANUARY", L"FEBRUARY", L"MARCH",     L"APRIL
 
 s32 SunStrengthStep()
 {
-    return Clamp(Screen(kNycSunStrength), 0, 100) / kSunStrengthStep;
+    return Clamp(Screen(kY2kSunStrength), 0, 100) / kSunStrengthStep;
 }
 
 s32 SeasonMonth()
 {
-    const s32 day = Screen(kNycSeason);
+    const s32 day = Screen(kY2kSeason);
     s32 month = 0;
     for (s32 i = 1; i < 12; i++)
     {
@@ -1749,29 +1749,29 @@ Id Requirement(Id id)
     }
     switch (id)
     {
-        case kNycGroundSet:
-        case kNycGlowWindows:
-        case kNycCarGloss:
-        case kNycSmoothWalking:
-            return kNycHdTextures;
-        case kNycWindowLight:
-            return kNycGlowWindows;
-        case kNycDayReflections:
-        case kNycSunOnCars:
-            return kNycCarGloss;
-        case kNycDusk:
-        case kNycSeason:
+        case kY2kGroundSet:
+        case kY2kGlowWindows:
+        case kY2kCarGloss:
+        case kY2kSmoothWalking:
+            return kY2kHdTextures;
+        case kY2kWindowLight:
+            return kY2kGlowWindows;
+        case kY2kDayReflections:
+        case kY2kSunOnCars:
+            return kY2kCarGloss;
+        case kY2kDusk:
+        case kY2kSeason:
             return kLighting;
-        case kNycSunStrength:
+        case kY2kSunStrength:
             return kSunShadows;
-        case kNycMinimap:
+        case kY2kMinimap:
             return kMinimap;
         case kBloodSkids:
             return kBloodEffects;
         case kShatteredGlass:
-            return kNycHdTextures; // the window masks are drawn for the HD cars
+            return kY2kHdTextures; // the window masks are drawn for the HD cars
         case kSportsCars:
-            return kNycArt; // the cars are in its styles
+            return kY2kArt; // the cars are in its styles
         case kGoreLevel:
             return kBlood;
         case kWetLook:
@@ -1789,8 +1789,8 @@ bool Enabled(Id id)
         return false;
     }
     const Id requirement = Requirement(id);
-    // An NYC1999 setting's requirement may itself need another (GLOWING WINDOWS' HD TEXTURES).
-    if (id > kNycLook && id < kCount && requirement != kCount && !Enabled(requirement))
+    // An Y2K Madness setting's requirement may itself need another (GLOWING WINDOWS' HD TEXTURES).
+    if (id > kY2kLook && id < kCount && requirement != kCount && !Enabled(requirement))
     {
         return false;
     }
@@ -1801,48 +1801,48 @@ const wchar_t* Missing(Id id)
 {
     switch (id)
     {
-        case kNycLook:
-        case kNycDusk:
-            return Profile().empty() ? L"NEEDS DATA\\NYC1999\\PROFILE.INI" : NULL;
-        case kNycArt:
+        case kY2kLook:
+        case kY2kDusk:
+            return Profile().empty() ? L"NEEDS DATA\\Y2K_MADNESS\\PROFILE.INI" : NULL;
+        case kY2kArt:
         {
-            static const bool sHas = HasFile("data\\nyc1999\\wil.sty");
-            return sHas ? NULL : L"NEEDS THE MOD'S FILES IN DATA\\NYC1999";
+            static const bool sHas = HasFile("data\\y2k_madness\\wil.sty");
+            return sHas ? NULL : L"NEEDS THE MOD'S FILES IN DATA\\Y2K_MADNESS";
         }
-        case kNycHdTextures:
+        case kY2kHdTextures:
         {
             static const bool sHas = HasFile("data\\hires\\wil\\sprite_0000.png") || HasFile("data\\hires\\ste\\sprite_0000.png") ||
                                      HasFile("data\\hires\\bil\\sprite_0000.png");
             return sHas ? NULL : L"NEEDS THE HD PACK IN DATA\\HIRES";
         }
-        case kNycGroundSet:
+        case kY2kGroundSet:
         {
             static const bool sHas = HasMatch("data/hires_prev/wil", "tile_*.png");
             return sHas ? NULL : L"NEEDS THE PREVIOUS TILES IN DATA\\HIRES_PREV";
         }
-        case kNycGlowWindows:
+        case kY2kGlowWindows:
         {
             static const bool sHas = HasMatch("data/hires/wil", "*_e.png") || HasMatch("data/hires/ste", "*_e.png") ||
                                      HasMatch("data/hires/bil", "*_e.png");
             return sHas ? NULL : L"NEEDS THE HD PACK'S GLOW PICTURES";
         }
-        case kNycCarGloss:
+        case kY2kCarGloss:
         {
             static const bool sHas = HasMatch("data/hires/wil", "*_gloss.png") || HasMatch("data/hires/ste", "*_gloss.png") ||
                                      HasMatch("data/hires/bil", "*_gloss.png");
             return sHas ? NULL : L"NEEDS THE HD PACK'S GLOSS PICTURES";
         }
-        case kNycDayReflections:
+        case kY2kDayReflections:
         {
             static const bool sHas = HasFile("data\\hires\\env\\day.png");
             return sHas ? NULL : L"NEEDS DATA\\HIRES\\ENV\\DAY.PNG";
         }
-        case kNycCarLights:
+        case kY2kCarLights:
         {
             static const bool sHas = HasFile("data\\car_lights.ini");
             return sHas ? NULL : L"NEEDS DATA\\CAR_LIGHTS.INI";
         }
-        case kNycMinimap:
+        case kY2kMinimap:
         {
             static const bool sHas = HasFile("data\\frontend\\minimap\\scanner_frame_1x.png");
             return sHas ? NULL : L"NEEDS THE ART IN DATA\\FRONTEND\\MINIMAP";
@@ -1852,24 +1852,24 @@ const wchar_t* Missing(Id id)
     }
 }
 
-bool NycCarNameBottom()
+bool Y2kCarNameBottom()
 {
-    return Screen(kNycCarNameBottom) != 0;
+    return Screen(kY2kCarNameBottom) != 0;
 }
 
-bool NycBriefBackdrop()
+bool Y2kBriefBackdrop()
 {
-    return Screen(kNycBriefBackdrop) != 0;
+    return Screen(kY2kBriefBackdrop) != 0;
 }
 
-bool NycArt()
+bool Y2kArt()
 {
-    return Screen(kNycArt) != 0;
+    return Screen(kY2kArt) != 0;
 }
 
-bool NycMinimap()
+bool Y2kMinimap()
 {
-    return Screen(kNycMinimap) != 0;
+    return Screen(kY2kMinimap) != 0;
 }
 
 bool DayNightCycle()
@@ -2093,45 +2093,45 @@ const wchar_t* Help(Id id)
             return L"A FAILED KILL FRENZY COMES BACK ON THE MAP";
         case kInfiniteLives:
             return L"YOU NEVER RUN OUT OF LIVES: NO GAME OVER";
-        case kNycLook:
+        case kY2kLook:
             return L"EVERY Y2K MADNESS CHANGE ON THESE TWO PAGES AT ONCE";
-        case kNycArt:
+        case kY2kArt:
             return L"THE MOD'S CITY, CARS AND TEXT. APPLIES ON THE NEXT LEVEL, TITLE SCREENS AFTER A RESTART";
-        case kNycHdTextures:
+        case kY2kHdTextures:
             return L"HIGH RESOLUTION ART, WITH ITS SMOKE, BLOOD ON CARS AND SKID COLOURS";
-        case kNycGroundSet:
+        case kY2kGroundSet:
             return L"ROADS, PAVEMENTS AND ROOFS: THE NEW TILES OR THE PREVIOUS ONES";
-        case kNycGlowWindows:
+        case kY2kGlowWindows:
             return L"LIT WINDOWS AND SIGNS GLOW AFTER DARK";
-        case kNycWindowLight:
+        case kY2kWindowLight:
             return L"GLOWING WINDOWS AND SIGNS LIGHT THE STREET AROUND THEM";
-        case kNycCarGloss:
+        case kY2kCarGloss:
             return L"CAR PAINT AND GLASS SHINE, THE GLINT FOLLOWING THEIR CURVES";
-        case kNycDayReflections:
+        case kY2kDayReflections:
         {
             static const wchar_t* const kHelp[] = {L"CARS MIRROR NOTHING", L"THE SKY MIRRORED IN CAR PAINT BY DAY",
                                                    L"CARS MIRROR THE HOUR'S SKY, THE SUN, THE WALLS AROUND THEM AND THE LIGHTS AT NIGHT"};
             return kHelp[ReflectionsMode()];
         }
-        case kNycSunOnCars:
+        case kY2kSunOnCars:
             return L"THE SUN GLINTS ON CAR PAINT, GLASS AND CHROME WHERE IT REACHES THEM";
-        case kNycCarLights:
+        case kY2kCarLights:
             return L"HEADLIGHTS, BRAKE LIGHTS AND SIRENS SET FOR EACH CAR";
-        case kNycSmoothWalking:
+        case kY2kSmoothWalking:
             return L"SMOOTHER WALKS, A POSE FOR EACH WEAPON AND STANDING ANIMATION";
-        case kNycDusk:
+        case kY2kDusk:
             return L"THE CITY'S OWN DUSK HOURS AND A COOLER NIGHT";
-        case kNycLampFalloff:
+        case kY2kLampFalloff:
             return L"STREET LAMPS LIGHT DOWNWARD, NOT THE ROOFS ABOVE THEM";
-        case kNycSunStrength:
+        case kY2kSunStrength:
             return L"HOW DARK THE SUN'S SHADOWS ARE, IN PERCENT";
-        case kNycSeason:
+        case kY2kSeason:
             return L"THE MONTH THE SUN'S PATH IS TAKEN FROM";
-        case kNycMinimap:
+        case kY2kMinimap:
             return L"THE Y2K MADNESS FRAME AND GLASS ON THE MINIMAP";
-        case kNycCarNameBottom:
+        case kY2kCarNameBottom:
             return L"A CAR'S NAME SHOWS AT THE BOTTOM OF THE SCREEN";
-        case kNycBriefBackdrop:
+        case kY2kBriefBackdrop:
             return L"A DARK PANEL BEHIND THE MISSION TEXT";
         default:
             return NULL;
@@ -2202,12 +2202,12 @@ bool BloodSkids()
 
 bool SunOnCars()
 {
-    return DayNightCycle() && ((Enabled(kNycSunOnCars) && Screen(kNycSunOnCars) != 0) || Reflections() == 2);
+    return DayNightCycle() && ((Enabled(kY2kSunOnCars) && Screen(kY2kSunOnCars) != 0) || Reflections() == 2);
 }
 
 s32 Reflections()
 {
-    return Enabled(kNycDayReflections) ? ReflectionsMode() : 0;
+    return Enabled(kY2kDayReflections) ? ReflectionsMode() : 0;
 }
 
 s32 GoreLevel()
@@ -2304,7 +2304,7 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMax = kMaxTouchOpacity / 10;
             *pValue = Clamp(Screen(id), kMinTouchOpacity, kMaxTouchOpacity) / 10;
             return true;
-        case kNycDayReflections:
+        case kY2kDayReflections:
             *pMin = 0;
             *pMax = 2;
             *pValue = ReflectionsMode();
@@ -2320,12 +2320,12 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMax = 100 / kWetLookStep;
             *pValue = WetLookStep();
             return true;
-        case kNycSunStrength:
+        case kY2kSunStrength:
             *pMin = 0;
             *pMax = 100 / kSunStrengthStep;
             *pValue = SunStrengthStep();
             return true;
-        case kNycSeason:
+        case kY2kSeason:
             *pMin = 0;
             *pMax = 11;
             *pValue = SeasonMonth();
@@ -2439,11 +2439,11 @@ void Value(Id id, wchar_t* pOut)
         case kLighting:
             Format(pOut, kValueLength, L"%ls", Translate(kLightings[Clamp(Screen(id), 0, kNumLightings - 1)]));
             break;
-        case kNycLook:
-        case kNycDusk:
-            Format(pOut, kValueLength, L"%ls", Translate(kNycStateNames[CurrentNyc(id)]));
+        case kY2kLook:
+        case kY2kDusk:
+            Format(pOut, kValueLength, L"%ls", Translate(kY2kStateNames[CurrentY2k(id)]));
             break;
-        case kNycDayReflections:
+        case kY2kDayReflections:
             Format(pOut, kValueLength, L"%ls", Translate(kReflections[ReflectionsMode()]));
             break;
         case kGoreLevel:
@@ -2455,10 +2455,10 @@ void Value(Id id, wchar_t* pOut)
         case kWetLook:
             swprintf(pOut, L"%d", WetLookStep() * kWetLookStep);
             break;
-        case kNycSunStrength:
+        case kY2kSunStrength:
             swprintf(pOut, L"%d", SunStrengthStep() * kSunStrengthStep);
             break;
-        case kNycSeason:
+        case kY2kSeason:
             Format(pOut, kValueLength, L"%ls", Translate(kMonths[SeasonMonth()]));
             break;
         case kDayLength:
@@ -2488,7 +2488,7 @@ void Value(Id id, wchar_t* pOut)
         case kMinimapSkin:
             Format(pOut, kValueLength, L"%ls", Translate(kMinimapSkins[MinimapSkin()]));
             break;
-        case kNycGroundSet:
+        case kY2kGroundSet:
             Format(pOut, kValueLength, L"%ls", Translate(Screen(id) ? L"PREVIOUS" : L"NEW"));
             break;
         case kTouchControls:
@@ -2766,14 +2766,14 @@ void Change(Id id, s32 delta)
             }
             break;
 #endif
-        case kNycLook:
-        case kNycDusk:
-            ChangeNyc(id, delta);
+        case kY2kLook:
+        case kY2kDusk:
+            ChangeY2k(id, delta);
             ApplyRenderOptions();
-            // NYC1999 LOOK sets LIGHTING too.
+            // Y2K MADNESS LOOK sets LIGHTING too.
             Init_FrameRateLightingAndExplodingScores();
             break;
-        case kNycDayReflections:
+        case kY2kDayReflections:
         {
             const s32 mode = Clamp(ReflectionsMode() + delta, 0, 2);
             gRegistry.Set_Screen_Setting(ScreenName(id), mode);
@@ -2789,10 +2789,10 @@ void Change(Id id, s32 delta)
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(WetLookStep() + delta, 0, 100 / kWetLookStep) * kWetLookStep);
             ApplyRenderOptions();
             break;
-        case kNycSunStrength:
+        case kY2kSunStrength:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(SunStrengthStep() + delta, 0, 100 / kSunStrengthStep) * kSunStrengthStep);
             break;
-        case kNycSeason:
+        case kY2kSeason:
             gRegistry.Set_Screen_Setting(ScreenName(id), kSeasonDays[Clamp(SeasonMonth() + delta, 0, 11)]);
             break;
         case kZoom:

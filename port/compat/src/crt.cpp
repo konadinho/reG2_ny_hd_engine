@@ -10,8 +10,8 @@ static bool IsDrivePath(const char* path)
 const char* port_resolve_path(const char* path, char* out);
 bool port_ModArtOn(); // registry.cpp
 
-// The mod's files that stand in for the game's are in data\nyc1999: for a read of data\X, the path of its counterpart
-// there, false for a write, another folder or data\nyc1999 itself.
+// The mod's files that stand in for the game's are in data\y2k_madness: for a read of data\X, the path of its counterpart
+// there, false for a write, another folder or data\y2k_madness itself.
 static bool ModPath(const char* path, const char* mode, char* out, size_t size)
 {
     const auto starts = [](const char* p, const char* prefix) // any case, / as \, the prefix in lower case
@@ -33,15 +33,15 @@ static bool ModPath(const char* path, const char* mode, char* out, size_t size)
             return false;
         }
     }
-    if (!starts(path, "data\\") || starts(path + 5, "nyc1999\\"))
+    if (!starts(path, "data\\") || starts(path + 5, "y2k_madness\\"))
     {
         return false;
     }
-    snprintf(out, size, "data\\nyc1999\\%s", path + 5);
+    snprintf(out, size, "data\\y2k_madness\\%s", path + 5);
     return true;
 }
 
-// NYC1999 ART's file for the read, NULL if it has none or is off.
+// Y2K MADNESS ART's file for the read, NULL if it has none or is off.
 static FILE* OpenModFile(const char* path, const char* mode)
 {
     char mod[1024];

@@ -2,10 +2,10 @@
 
 A fork of [reG2](https://github.com/reG2-project/reG2), the native port of GTA2 built from the
 [gta2_re](https://github.com/CriminalRETeam/gta2_re) decompilation. It carries the engine changes made for
-**GTA2: Y2K Madness**, a mod that gives the game's Downtown district a high-resolution, 1999 New York look.
+**GTA2: Y2K Madness**, a mod that gives the game's Downtown district a high-resolution, Y2K Madness look.
 
 This repository is **only the engine**. It contains no GTA2 files and none of the mod's art. The default branch is
-`nyc1999`; `main` follows upstream reG2.
+`y2k-madness`; `main` follows upstream reG2.
 
 > [!NOTE]
 > The fork has no releases. Build it yourself (see below), or take the stock game from
@@ -18,18 +18,18 @@ Downtown with every Y2K Madness setting on. Captured from the game, at 1080p.
 
 | | |
 |---|---|
-| ![Downtown at noon](docs/images/nyc1999/noon.jpg) | ![Downtown at dusk](docs/images/nyc1999/dusk.jpg) |
+| ![Downtown at noon](docs/images/y2k_madness/noon.jpg) | ![Downtown at dusk](docs/images/y2k_madness/dusk.jpg) |
 | Noon | Dusk, the lamps and windows come on |
-| ![Downtown at night](docs/images/nyc1999/night.jpg) | ![Downtown at dawn](docs/images/nyc1999/dawn.jpg) |
+| ![Downtown at night](docs/images/y2k_madness/night.jpg) | ![Downtown at dawn](docs/images/y2k_madness/dawn.jpg) |
 | Night: headlights and lit windows | Dawn |
 
 **One street through the day**, from midnight to 22:00:
 
-![The same street from midnight to 22:00](docs/images/nyc1999/daynight.gif)
+![The same street from midnight to 22:00](docs/images/y2k_madness/daynight.gif)
 
-**Weapons** (a [MP4 with the whole screen](docs/images/nyc1999/weapons.mp4)):
+**Weapons** (a [MP4 with the whole screen](docs/images/y2k_madness/weapons.mp4)):
 
-![A shoot-out on the pavement](docs/images/nyc1999/weapons.gif)
+![A shoot-out on the pavement](docs/images/y2k_madness/weapons.gif)
 
 ## What this fork adds
 
@@ -45,9 +45,9 @@ on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 
 | Patch | Menu entry | Key |
 |---|---|---|
-| Mod content: maps, styles, text and title art read from `data\nyc1999` over the game's own files | Y2K MADNESS ART | `mod_nyc1999_art` |
+| Mod content: maps, styles, text and title art read from `data\y2k_madness` over the game's own files | Y2K MADNESS ART | `mod_y2k_madness_art` |
 | Car headlight colours, police light bars and sirens from `car_lights.ini` | CAR LIGHTS | `port_car_lights_ini` |
-| Overcast dusk window and night tint | NYC DUSK | `day_dusk_start`, `day_dusk_end`, `day_night_tint` |
+| Overcast dusk window and night tint | Y2K DUSK | `day_dusk_start`, `day_dusk_end`, `day_night_tint` |
 | Street lamps light the ground below them | LAMP FALLOFF | `gl_lamp_hemisphere` |
 | High-resolution sprite and tile packs, with paint recolouring, HD pedestrians, smoke and skid colours | HD TEXTURES | `gl_hires_textures` |
 | Lit windows and signs (emissive masks) | GLOWING WINDOWS | `gl_emissive` |
@@ -85,7 +85,7 @@ The mod's repository has the art, the scripts and the full install guide (Window
    Git LFS needed) and fill the game folder with `scripts\sync.py --target full`.
 2. **Get this engine.** Build it (see [Build](#build) below, or the mod's *Build the patched engine*) and unzip the
    result over the stock reG2 folder, or into `tools\reg2-fork\reG2-windows-x64`.
-3. **Start it** with `GTA2_DIR` set to the game folder, e.g. `$env:GTA2_DIR = "C:\gta_2_nyc_1999\game\reg2-data"`
+3. **Start it** with `GTA2_DIR` set to the game folder, e.g. `$env:GTA2_DIR = "C:\gta2_y2k_madness\game\reg2-data"`
    and then `reg2.exe`.
 4. Open **Y2K MADNESS LOOK** in OPTIONS and set its first entry to ON for the whole look. Switch single parts on and off
    there and on **Y2K MADNESS EFFECTS**.
@@ -98,7 +98,7 @@ The mod's repository has the art, the scripts and the full install guide (Window
   The **Y2K MADNESS LOOK** entry at the top of the first page sets everything at once.
 - A greyed entry needs another one: BLOOD SKIDS needs BLOOD EFFECTS and GORE LEVEL needs BLOOD (both on the GAME page),
   WET LOOK needs WET BLOOD, SHATTERED GLASS needs HD TEXTURES, REFLECTIONS and SUN ON CARS need CAR GLOSS.
-- Nothing shows the mod's art? Check Y2K MADNESS ART is on, and that `data\nyc1999` exists in the game folder.
+- Nothing shows the mod's art? Check Y2K MADNESS ART is on, and that `data\y2k_madness` exists in the game folder.
 - A pad, mouse and keyboard all work, as in reG2.
 - macOS and Linux: build the engine from source. The mod's data folder is the same.
 
@@ -119,13 +119,13 @@ same scripts: `deps.sh` and `build.sh`, as in the upstream workflows.
 ## Run
 
 You need your own copy of GTA2 for PC; the free 2004 release works. Put `reg2.exe` next to the game's `data` folder,
-or point `GTA2_DIR` at it. The mod's art goes in `data\nyc1999`; without it, the options above that need art do
+or point `GTA2_DIR` at it. The mod's art goes in `data\y2k_madness`; without it, the options above that need art do
 nothing.
 
 ## Multiplayer
 
 The netcode is unchanged from upstream. Everyone in a game needs the same build and the same game data, so a game
-with this fork's build does not match stock reG2. GIBS, GIBS BY CARS, NYC DUSK, SEASON, SUN SHADOWS, SUN STRENGTH and
+with this fork's build does not match stock reG2. GIBS, GIBS BY CARS, Y2K DUSK, SEASON, SUN SHADOWS, SUN STRENGTH and
 SHADOWS FOLLOW SUN are greyed out in a network game.
 
 ## Credits and licence

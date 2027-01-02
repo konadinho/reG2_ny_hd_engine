@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for Y2K Madness (2026-12-15).
 #include "interpolation.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"

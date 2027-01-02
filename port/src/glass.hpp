@@ -1,4 +1,4 @@
-// SHATTERED GLASS (nyc1999 P23): the window a bullet meets cracks, then shatters. Purely drawn: no damage bit, no game
+// SHATTERED GLASS (Y2K Madness P23): the window a bullet meets cracks, then shatters. Purely drawn: no damage bit, no game
 // random numbers, nothing the simulation reads, so scripts, saves, replays and network games are as without it.
 #pragma once
 

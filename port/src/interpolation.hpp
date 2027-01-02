@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for Y2K Madness (2026-12-15).
 // Drawing between two logic steps: every live sprite (cars, peds, objects, particles), the view camera, the HUD's
 // arrows and the places they point to, and the players' places their names are drawn at are drawn at
 // prev + (cur - prev) * alpha, objects on a car or a ped where it is drawn, then all put back exactly, so the logic only

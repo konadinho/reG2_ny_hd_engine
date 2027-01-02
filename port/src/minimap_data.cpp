@@ -1,4 +1,4 @@
-// Modified for nyc1999 (2026-12-15).
+// Modified for Y2K Madness (2026-12-15).
 // What the minimap and the MAP show, read from the level: the map's picture from its blocks and lid tiles, the pins,
 // the gangs' territories and colours, the districts' names, and the waypoint.
 #include "minimap.hpp"
@@ -189,7 +189,7 @@ const Art kArt[] = {
 };
 bool sLoaded;
 bool sLoadedOk;
-bool sCustomArt; // loaded with NYC1999 MINIMAP's art
+bool sCustomArt; // loaded with Y2K MADNESS MINIMAP's art
 u32 sArtGeneration;
 
 const s32 kLevels = 8;
@@ -736,7 +736,7 @@ u32 Rgba(f32 r, f32 g, f32 b, f32 a)
 
 bool Load()
 {
-    const bool customMinimap = PortSettings::NycMinimap();
+    const bool customMinimap = PortSettings::Y2kMinimap();
     if (sLoaded && customMinimap == sCustomArt)
     {
         return sLoadedOk;
