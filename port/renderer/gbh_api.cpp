@@ -313,6 +313,48 @@ const void* gGameStyleCache = 0;
 std::unordered_set<std::string> gHiresMissing;
 std::unordered_set<std::string> gHiresPresent; // HiresFileExists' answers: it is asked for every lit car, every frame
 
+struct HiresFontGlyph
+{
+    s32 mX, mY, mW, mH;
+    u8 mFgIdx, mEdgeIdx;
+};
+struct HiresFontAtlas
+{
+    bool mLoaded = false;
+    bool mValid = false;
+    s32 mW = 0, mH = 0;
+    std::vector<u32> mPixels;
+    std::unordered_map<u16, HiresFontGlyph> mGlyphs;
+};
+std::unordered_map<std::string, HiresFontAtlas> gHiresFontAtlases;
+bool gModArtCache = true;
+
+bool LoadTextFile(const char* path, std::string* pOut)
+{
+    SDL_IOStream* pIo = SDL_IOFromFile(path, "rb");
+    if (!pIo)
+    {
+        if (const char* pDir = getenv("GTA2_DIR"))
+        {
+            std::string full = std::string(pDir) + "/" + path;
+            pIo = SDL_IOFromFile(full.c_str(), "rb");
+        }
+    }
+    if (!pIo)
+    {
+        return false;
+    }
+    size_t sz = 0;
+    void* pMem = SDL_LoadFile_IO(pIo, &sz, true);
+    if (!pMem)
+    {
+        return false;
+    }
+    pOut->assign((const char*)pMem, sz);
+    SDL_free(pMem);
+    return true;
+}
+
 bool LoadPngRgba(const char* path, std::vector<u32>* pOut, s32* pW, s32* pH)
 {
     if (gHiresMissing.count(path))
@@ -823,6 +865,124 @@ bool BlendCarLights(const char* pStem, const char* pSuffix, u32 deltaMask, std::
     return any;
 }
 
+bool TryLoadHiresFontAtlas(const std::string& style, u16 spriteIdx, s32 palId, std::vector<u32>& outPixels, s32* pW, s32* pH)
+{
+    if (!port_ModArtOn())
+    {
+        return false;
+    }
+    HiresFontAtlas& atlas = gHiresFontAtlases[style];
+    if (!atlas.mLoaded)
+    {
+        atlas.mLoaded = true;
+        const std::string txtPath = "data/hires/" + style + "/font_atlas.txt";
+        const std::string pngPath = "data/hires/" + style + "/font_atlas.png";
+        std::string txt;
+        if (LoadTextFile(txtPath.c_str(), &txt) && LoadPngRgba(pngPath.c_str(), &atlas.mPixels, &atlas.mW, &atlas.mH))
+        {
+            const char* p = txt.c_str();
+            while (*p)
+            {
+                while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+                {
+                    p++;
+                }
+                if (!*p)
+                {
+                    break;
+                }
+                if (*p == '#')
+                {
+                    while (*p && *p != '\n')
+                    {
+                        p++;
+                    }
+                    continue;
+                }
+                unsigned sidx = 0, fg = 0, edge = 0;
+                s32 x = 0, y = 0, w = 0, h = 0;
+                if (sscanf(p, "%u %d %d %d %d %u %u", &sidx, &x, &y, &w, &h, &fg, &edge) == 7)
+                {
+                    if (sidx < 65536u && fg < 256u && edge < 256u &&
+                        x >= 0 && y >= 0 && w > 0 && h > 0 &&
+                        x + w <= atlas.mW && y + h <= atlas.mH)
+                    {
+                        atlas.mGlyphs[(u16)sidx] = {x, y, w, h, (u8)fg, (u8)edge};
+                    }
+                }
+                while (*p && *p != '\n')
+                {
+                    p++;
+                }
+            }
+            atlas.mValid = !atlas.mGlyphs.empty();
+        }
+    }
+    if (!atlas.mValid)
+    {
+        return false;
+    }
+    auto it = atlas.mGlyphs.find(spriteIdx);
+    if (it == atlas.mGlyphs.end())
+    {
+        return false;
+    }
+    const PalEntry* pPal = (palId >= 0 && palId < 16384) ? gPals[palId] : 0;
+    if (!pPal)
+    {
+        return false;
+    }
+    const HiresFontGlyph& g = it->second;
+    const u32 fgRaw = pPal->mRaw[g.mFgIdx];
+    u32 edRaw = pPal->mRaw[g.mEdgeIdx];
+    if (edRaw == 0x0000FF00u)
+    {
+        edRaw = 0x00101010u;
+    }
+    const f32 fgR = (f32)((fgRaw >> 16) & 0xFFu);
+    const f32 fgG = (f32)((fgRaw >> 8) & 0xFFu);
+    const f32 fgB = (f32)(fgRaw & 0xFFu);
+    const f32 edR = (f32)((edRaw >> 16) & 0xFFu);
+    const f32 edG = (f32)((edRaw >> 8) & 0xFFu);
+    const f32 edB = (f32)(edRaw & 0xFFu);
+
+    outPixels.resize((size_t)g.mW * g.mH);
+    for (s32 py = 0; py < g.mH; py++)
+    {
+        const u32* srcRow = &atlas.mPixels[(size_t)(g.mY + py) * atlas.mW + g.mX];
+        u32* dstRow = &outPixels[(size_t)py * g.mW];
+        for (s32 px = 0; px < g.mW; px++)
+        {
+            const u32 src = srcRow[px];
+            const f32 a2 = (f32)(src & 0xFFu) / 255.0f;
+            const f32 a1 = ((f32)((src >> 8) & 0xFFu) / 255.0f) * 0.88f;
+            const f32 a0 = ((f32)((src >> 16) & 0xFFu) / 255.0f) * 0.72f;
+            const f32 w2 = a2;
+            const f32 w1 = a1 * (1.0f - a2);
+            const f32 w0 = a0 * (1.0f - a1) * (1.0f - a2);
+            const f32 outA = w2 + w1 + w0;
+            if (outA <= 0.002f)
+            {
+                dstRow[px] = 0u;
+                continue;
+            }
+            const f32 invA = 1.0f / outA;
+            const s32 r = (s32)((fgR * w2 + edR * w1) * invA + 0.5f);
+            const s32 gr = (s32)((fgG * w2 + edG * w1) * invA + 0.5f);
+            const s32 b = (s32)((fgB * w2 + edB * w1) * invA + 0.5f);
+            const s32 a = (s32)(outA * 255.0f + 0.5f);
+            const u32 ur = r > 255 ? 255u : (u32)r;
+            const u32 ug = gr > 255 ? 255u : (u32)gr;
+            const u32 ub = b > 255 ? 255u : (u32)b;
+            const u32 ua = a > 255 ? 255u : (u32)a;
+            dstRow[px] = ur | (ug << 8) | (ub << 16) | (ua << 24);
+        }
+    }
+    *pW = g.mW;
+    *pH = g.mH;
+    return true;
+}
+
 bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixels, s32* pW, s32* pH, std::string* pSidecarStem, u32* pDmgMask, s32 subFrame = 0)
 {
     if (pSidecarStem)
@@ -1008,6 +1168,11 @@ bool TryLoadHires(STexture* pTexture, TexData* pData, std::vector<u32>& outPixel
             const HiresSpriteMeta& meta = bank.mSprites[spIt->second];
             if (w == meta.mW && h == meta.mH)
             {
+                if (subFrame == 0 && gAltSuffix[0] == 0 &&
+                    TryLoadHiresFontAtlas(bank.mStyle, meta.mIdx, pData->mPalId, outPixels, pW, pH))
+                {
+                    return true;
+                }
                 char stem[256];
                 if (subFrame > 0)
                 {
@@ -1512,7 +1677,17 @@ void LoadSkies()
 
 void SyncOptions()
 {
-    if (!gRenderer || gRenderer->Options().mGeneration == gOptionsGeneration)
+    if (!gRenderer)
+    {
+        return;
+    }
+    const bool modArt = port_ModArtOn();
+    if (modArt != gModArtCache)
+    {
+        gModArtCache = modArt;
+        gTextureEpoch++;
+    }
+    if (gRenderer->Options().mGeneration == gOptionsGeneration)
     {
         return;
     }
@@ -2936,6 +3111,7 @@ void port_SetStyleName(const void* pSty, const char* pStyFileName)
         }
     }
     gStyNames[pSty] = stem;
+    gHiresFontAtlases.erase(stem);
     gHiresMissing.clear();
     gHiresPresent.clear();
     gTextureEpoch++;
