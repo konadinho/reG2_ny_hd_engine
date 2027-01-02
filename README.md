@@ -4,8 +4,8 @@ A fork of [reG2](https://github.com/reG2-project/reG2), the native port of GTA2 
 [gta2_re](https://github.com/CriminalRETeam/gta2_re) decompilation. It carries the engine changes made for
 **GTA2: Y2K Madness**, a high-resolution restyle of GTA2 across Downtown, Residential and Industrial.
 
-This repository is **only the engine**. It contains no GTA2 files and none of the mod's art. The default branch is
-`y2k-madness`; `main` follows upstream reG2 (currently synced through **`v0.10.1`**).
+This repository is **only the engine**. It contains no GTA2 files and none of the mod's art. The repository has a
+single branch, `y2k-madness` (based on upstream reG2 `v0.10.1`).
 
 > [!NOTE]
 > The fork has no releases. Build it yourself (see below), or take the stock game from
@@ -70,7 +70,10 @@ on, GORE LEVEL 1, REFLECTIONS FULL, SPORTS CARS NORMAL). It reads CUSTOM until t
 | Twenty extra period sports cars (models 88–107, ten per district) in traffic; off during replay recording; saves missing a car degrade cleanly when Y2K MADNESS ART is off | SPORTS CARS (OFF, RARE, NORMAL, MANY) | `mod_sports_cars` |
 
 It also loads 3× HD (1920×1440) PNG frontend background overrides from `data\hires\frontend\` (with expanded logo cover
-and clipped credits) and 3× HD palette-remapped `fstyle` font atlases from `data\hires\<style>\`.
+and clipped credits), 3× HD palette-remapped `fstyle` font atlases from `data\hires\<style>\`, and large ground photos
+with container shops — optimised with the `GroundAt()` plain-ground fast path (`MarkPlainGround()`), split
+pure/const/plain/full ground shaders, R8 and 1×1 uniform ground masks, isotropic `textureLod` sampling, and desktop GL
+BC1 (S3TC) compression for the ground photo array with RGBA8 fallback.
 
 The changes are in `port/` (renderer, lighting, day and night, settings and menus) with small hooks in `Source/`
 (`sprite.cpp`, `Hud.cpp`, `Ped.cpp`, `char.cpp` and a few more). The commit history has one commit per step.
@@ -78,14 +81,14 @@ The changes are in `port/` (renderer, lighting, day and night, settings and menu
 ## Install
 
 > [!NOTE]
-> The mod lives in [konadinho/g2re_ny_hd_mod](https://github.com/konadinho/g2re_ny_hd_mod) (branch `mod_main`). That
+> The mod lives in [konadinho/g2re_ny_hd_mod](https://github.com/konadinho/g2re_ny_hd_mod) (branch `main`). That
 > repository is private for now and will be public soon; until then you need access to it.
 
 The mod's repository has the art, the scripts and the full install guide (Windows 10 or later, 64-bit). In short:
 
 1. **Get the game and the mod.** Follow *Install GTA2 (freeware) and reG2* in the
-   [mod's README](https://github.com/konadinho/g2re_ny_hd_mod/blob/mod_main/README.md): download the free GTA2
-   release (with its checksum), clone the mod (`git clone -b mod_main https://github.com/konadinho/g2re_ny_hd_mod.git`,
+   [mod's README](https://github.com/konadinho/g2re_ny_hd_mod/blob/main/README.md): download the free GTA2
+   release (with its checksum), clone the mod (`git clone https://github.com/konadinho/g2re_ny_hd_mod.git`,
    Git LFS needed) and fill the game folder with `scripts\sync.py --target full`.
 2. **Get this engine.** Build it (see [Build](#build) below, or the mod's *Build the patched engine*) and unzip the
    result over the stock reG2 folder, or into `tools\reg2-fork\reG2-windows-x64`.
