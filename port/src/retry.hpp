@@ -18,6 +18,8 @@ void BeforeStart(PortSaves::Checkpoint kind, const SCR_CMD_HEADER* pCmd = NULL);
 // ScriptThread::launch_mission, once the job's script is loaded at that base pointer: the checkpoint just
 // written gets its title and the gang that gave it, or the command that launched it if no phone did.
 void JobLoaded(const SCR_CMD_HEADER* pCmd, u16 base);
+// ScriptManager::AnswerPhone: true while the level's script still sets the level up after it loads (no job starts).
+bool LevelSettingUp();
 // ScriptThread::launch_mission: false while a job's script runs, as a second one would be loaded over it.
 bool CanLaunchJob();
 // ScriptThread::launch_mission, once that thread runs the job's script.

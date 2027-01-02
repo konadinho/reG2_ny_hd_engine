@@ -25,6 +25,7 @@
 #include "../port/src/saves.hpp"
 #include "../port/src/cd_scripts.hpp"
 #include "../port/src/script_versions.hpp"
+#include "../port/src/retry.hpp"
 #endif
 
 DEFINE_GLOBAL(ScriptManager*, gScriptManager, 0x6F8060);
@@ -866,6 +867,14 @@ void ScriptManager::AddPhoneThread(s32 ped_id, s32 obj_id, u16 cmd_line)
 MATCH_FUNC(0x5129f0)
 bool ScriptManager::AnswerPhone(s32 ped_id, s32 obj_id)
 {
+#if defined(GTA2_PORT)
+    // Port: no answer while the level script sets the level up, which would undo what the job sets (a garage door made
+    // manual again); a Retry puts the player a few steps from the phone right after the load.
+    if (PortRetry::LevelSettingUp())
+    {
+        return false;
+    }
+#endif
     ThreadTrigger* pTrigger = ScriptManager::FindPhoneThread(ped_id, obj_id);
     if (pTrigger)
     {

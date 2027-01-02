@@ -48,12 +48,13 @@ char_type sRetryFile[64];
 bool sJobToName;
 // LoadMissionScript loads that many base pointers of a job's script.
 const u32 kJobBasePointers = 0xC00 / sizeof(u16);
+// Steps left before the level's script is in its main loop: Residential's and Industrial's set the level up a command
+// a step, for about 130 and 100 steps.
+s32 sSetupIn;
+const s32 kSetupSteps = 150;
 // A checkpoint before a job the script launched itself (a final job, as the job before it ended) loads with the
-// script past that point: its LAUNCH_MISSION runs again once the level's script is in its main loop (Residential's
-// and Industrial's set up a command a step, for about 130 and 100 steps).
+// script past that point: its LAUNCH_MISSION runs again once the level is set up.
 u16 sRelaunch;
-s32 sRelaunchIn;
-const s32 kRelaunchSteps = 150;
 
 // The player's last steady spots, one a second over the last 12 seconds or so. A checkpoint puts him back
 // at one a few steps from what started the job or frenzy, so that it starts again only if he goes back to it.
@@ -301,7 +302,7 @@ void Start()
     sRetrying = false;
     sNumSamples = 0;
     sRelaunch = PortSaves::LoadedLaunch();
-    sRelaunchIn = kRelaunchSteps;
+    sSetupIn = kSetupSteps;
     memset(sCarToPark, 0, sizeof(sCarToPark));
     PortSaves::RefreshCheckpoint();
     if (gScriptManager && !PortSaves::Replaying() &&
@@ -334,6 +335,11 @@ void BeforeStart(PortSaves::Checkpoint kind, const SCR_CMD_HEADER* pCmd)
     sRunning = kind;
     sPassedBefore = PassedCount(kind);
     sShown = 0;
+}
+
+bool LevelSettingUp()
+{
+    return sSetupIn > 0 && !PortSaves::Replaying();
 }
 
 bool CanLaunchJob()
@@ -435,7 +441,7 @@ void AfterStep()
             ParkFrenzyCars();
         }
     }
-    if (sRelaunch && --sRelaunchIn <= 0)
+    if (sSetupIn > 0 && --sSetupIn == 0 && sRelaunch)
     {
         Relaunch();
     }
