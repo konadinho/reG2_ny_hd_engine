@@ -2,10 +2,10 @@
 
 A fork of [reG2](https://github.com/reG2-project/reG2), the native port of GTA2 built from the
 [gta2_re](https://github.com/CriminalRETeam/gta2_re) decompilation. It carries the engine changes made for
-**GTA2: Y2K Madness**, a mod that gives the game's Downtown district a high-resolution, Y2K Madness look.
+**GTA2: Y2K Madness**, a high-resolution restyle of GTA2 across Downtown, Residential and Industrial.
 
 This repository is **only the engine**. It contains no GTA2 files and none of the mod's art. The default branch is
-`y2k-madness`; `main` follows upstream reG2.
+`y2k-madness`; `main` follows upstream reG2 (currently synced through **`v0.10.1`**).
 
 > [!NOTE]
 > The fork has no releases. Build it yourself (see below), or take the stock game from
@@ -39,17 +39,17 @@ options pages, **Y2K MADNESS LOOK** and **Y2K MADNESS EFFECTS**, in the title an
 
 **On a first start most of them are on**, with the mod's dusk and night tint; an older profile gets the same the first
 time this build opens it. A setting the profile already holds is never changed, and one you switch off stays off. The
-newest ones wait for you: BLOOD SKIDS, SHATTERED GLASS and SUN ON CARS start off, GORE LEVEL at 0 and REFLECTIONS on
+newest ones wait for you: BLOOD SKIDS, SHATTERED GLASS, SUN ON CARS and SPORTS CARS start off, GORE LEVEL at 0 and REFLECTIONS on
 CLASSIC. **Y2K MADNESS LOOK**, the entry at the top of the first page, set to ON gives the mod's whole look (skids and glass
-on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
+on, GORE LEVEL 1, REFLECTIONS FULL, SPORTS CARS NORMAL). It reads CUSTOM until then.
 
 | Patch | Menu entry | Key |
 |---|---|---|
 | Mod content: maps, styles, text and title art read from `data\y2k_madness` over the game's own files | Y2K MADNESS ART | `mod_y2k_madness_art` |
-| Car headlight colours, police light bars and sirens from `car_lights.ini` | CAR LIGHTS | `port_car_lights_ini` |
+| Car headlight colours, police light bars, sirens and HD lit car lamp overlays glowing by night from `car_lights.ini` | CAR LIGHTS | `port_car_lights_ini` |
 | Overcast dusk window and night tint | Y2K DUSK | `day_dusk_start`, `day_dusk_end`, `day_night_tint` |
 | Street lamps light the ground below them | LAMP FALLOFF | `gl_lamp_hemisphere` |
-| High-resolution sprite and tile packs, with paint recolouring, HD pedestrians, smoke and skid colours | HD TEXTURES | `gl_hires_textures` |
+| High-resolution sprite, tile and 3× HD frontend background/menu font (`data\hires\frontend`, `data\hires\<style>`) overrides, with paint recolouring, HD pedestrians, smoke and skid colours | HD TEXTURES | `gl_hires_textures` |
 | Lit windows and signs (emissive masks) | GLOWING WINDOWS | `gl_emissive` |
 | Light thrown by the glowing windows | WINDOW LIGHT | `gl_emissive_lights` |
 | Paint and glass specular on cars | CAR GLOSS | `gl_sprite_specular` |
@@ -57,7 +57,7 @@ on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 | The sun's highlight on paint, glass and chrome, not in a building's shade; FULL reflections include it | SUN ON CARS | `gl_sun_glint` |
 | Skinnable minimap bezel | Y2K MADNESS MINIMAP | `port_minimap_custom` |
 | Car name at the bottom of the screen, backdrop behind the mission brief | CAR NAME AT BOTTOM, BRIEF BACKDROP | `hud_carname_bottom`, `hud_brief_backdrop` |
-| In-between frames for walking pedestrians and the player, a slow standing series with an occasional fidget, weapon-specific standing poses and a draw animation | SMOOTH WALKING | `gl_ped_inbetweens` |
+| In-between frames for walking pedestrians and the player, a slow standing series with an occasional fidget, punching animations, weapon-specific standing poses and a draw animation | SMOOTH WALKING | `gl_ped_inbetweens` |
 | Sun shadows cast by the block grid, with the season | SUN SHADOWS, SUN STRENGTH, SEASON | `gl_sun_shadows`, `gl_sun_strength`, `gl_sun_day_of_year` |
 | Sprite shadows that follow the sun | SHADOWS FOLLOW SUN | `gl_sprite_sun_shadows` |
 | Gibs, also for kills by fast cars (a slower one leaves the body whole); from GORE LEVEL 1 chunks of meat that fly, bounce and bleed, at 3 a shotgun tears a piece out | GIBS, GIBS BY CARS | `gibs`, `gibs_car` |
@@ -66,7 +66,11 @@ on, GORE LEVEL 1, REFLECTIONS FULL). It reads CUSTOM until then.
 | Fresh blood with a dull sheen that dries dark | WET BLOOD | `gl_wet_blood` |
 | How strong that sheen is | WET LOOK (0 to 100) | `gl_wet_blood_strength` |
 | Shot car windows get ragged holes and cracks, then shatter after 3 to 5 bullets, with falling glass and a sound | SHATTERED GLASS | `gl_shattered_glass` |
-| HD GROUND, a switch between two sets of HD ground tiles | HD GROUND | `gl_hires_ground_set` |
+| Switch between the NEW and PREVIOUS sets of Downtown HD ground tiles (needs HD TEXTURES) | HD GROUND | `gl_hires_ground_set` |
+| Twenty extra period sports cars (models 88–107, ten per district) in traffic; off during replay recording; saves missing a car degrade cleanly when Y2K MADNESS ART is off | SPORTS CARS (OFF, RARE, NORMAL, MANY) | `mod_sports_cars` |
+
+It also loads 3× HD (1920×1440) PNG frontend background overrides from `data\hires\frontend\` (with expanded logo cover
+and clipped credits) and 3× HD palette-remapped `fstyle` font atlases from `data\hires\<style>\`.
 
 The changes are in `port/` (renderer, lighting, day and night, settings and menus) with small hooks in `Source/`
 (`sprite.cpp`, `Hud.cpp`, `Ped.cpp`, `char.cpp` and a few more). The commit history has one commit per step.
@@ -97,7 +101,8 @@ The mod's repository has the art, the scripts and the full install guide (Window
 - If it runs slowly, turn off, in this order: SUN SHADOWS, SHADOWS FOLLOW SUN, WINDOW LIGHT, REFLECTIONS.
   The **Y2K MADNESS LOOK** entry at the top of the first page sets everything at once.
 - A greyed entry needs another one: BLOOD SKIDS needs BLOOD EFFECTS and GORE LEVEL needs BLOOD (both on the GAME page),
-  WET LOOK needs WET BLOOD, SHATTERED GLASS needs HD TEXTURES, REFLECTIONS and SUN ON CARS need CAR GLOSS.
+  WET LOOK needs WET BLOOD, HD GROUND and SHATTERED GLASS need HD TEXTURES, REFLECTIONS and SUN ON CARS need CAR GLOSS,
+  SPORTS CARS needs Y2K MADNESS ART.
 - Nothing shows the mod's art? Check Y2K MADNESS ART is on, and that `data\y2k_madness` exists in the game folder.
 - A pad, mouse and keyboard all work, as in reG2.
 - macOS and Linux: build the engine from source. The mod's data folder is the same.
@@ -125,8 +130,8 @@ nothing.
 ## Multiplayer
 
 The netcode is unchanged from upstream. Everyone in a game needs the same build and the same game data, so a game
-with this fork's build does not match stock reG2. GIBS, GIBS BY CARS, Y2K DUSK, SEASON, SUN SHADOWS, SUN STRENGTH and
-SHADOWS FOLLOW SUN are greyed out in a network game.
+with this fork's build does not match stock reG2. GIBS, GIBS BY CARS, Y2K DUSK, SEASON, SUN SHADOWS, SUN STRENGTH,
+SHADOWS FOLLOW SUN and SPORTS CARS are greyed out in a network game.
 
 ## Credits and licence
 
